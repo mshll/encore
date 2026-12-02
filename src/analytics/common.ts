@@ -84,9 +84,14 @@ export function dayTypeSql(weekendDays: readonly number[]): SQL {
     sql`, `,
   )}) then 'weekend' else 'weekday' end`;
 }
-export const START_MODE = sql.raw(
-  "case when p.reason_start in ('clickrow', 'playbtn', 'backbtn') then 'chosen' when p.reason_start in ('trackdone', 'fwdbtn') then 'auto' end",
-);
+/** How a play began, from `reason_start`: the one taxonomy for How plays start and the skip context. Null when no reason is recorded. */
+export const START_KINDS = ["chosen", "playedOn", "nextBack", "other"] as const;
+export type StartKind = (typeof START_KINDS)[number];
+export const START_KIND = sql.raw(`(case
+  when p.reason_start in ('clickrow', 'playbtn') then 'chosen'
+  when p.reason_start = 'trackdone' then 'playedOn'
+  when p.reason_start in ('fwdbtn', 'backbtn') then 'nextBack'
+  when p.reason_start is not null then 'other' end)`);
 export const SHUFFLE = sql.raw("case p.shuffle when 1 then 'on' when 0 then 'off' end");
 
 export const STATS = sql.raw(`count(*) as plays,

@@ -195,6 +195,7 @@ describe("skips", () => {
       [A1, 0.333],
     ]);
     expect(result.earlySkips.map((t) => t.uri)).toEqual([A1, C]);
+    expect(result.mostSkippedTracks.map((t) => t.playedThrough)).toEqual([0, 2]);
     expect(result.neverSkipped).toEqual([]);
     expect(skips(db, { range: {}, minPlays: 3, limit: 10 }).mostSkippedTracks.map((t) => t.uri)).toEqual([A1]);
   });
@@ -207,6 +208,38 @@ describe("skips", () => {
       { value: "mac", plays: 1, skips: 1, skipRate: 1 },
     ]);
     expect(profile.shuffle.find((v) => v.value === "on")).toEqual({ value: "on", plays: 1, skips: 1, skipRate: 1 });
+  });
+
+  test("the start context uses the same four kinds as How plays start, going back counted with next", () => {
+    const db = testDb();
+    const reasons = ["clickrow", "playbtn", "trackdone", "fwdbtn", "backbtn", "remote"];
+    seed(
+      db,
+      [track("s", "Song S", "Artist S", null, { durationMs: 200000 })],
+      reasons.map((reasonStart, i) => play(`2026-01-0${i + 1}T10:00:00Z`, uri("s"), 200000, { reasonStart })),
+    );
+
+    const { profile } = skipContext(db, { range: {}, weekendDays: WEEKEND });
+
+    expect(Object.fromEntries(profile.startMode.map((v) => [v.value, v.plays]))).toEqual({ chosen: 2, playedOn: 1, nextBack: 2, other: 1 });
+  });
+
+  test("lists carry how many plays were played through, apart from interrupted ones", () => {
+    const db = testDb();
+    seed(
+      db,
+      [track("n", "Song N", "Artist N", null, { durationMs: 200000 })],
+      [
+        play("2026-01-01T10:00:00Z", uri("n"), 200000),
+        play("2026-01-01T11:00:00Z", uri("n"), 200000),
+        play("2026-01-01T12:00:00Z", uri("n"), 90000, { reasonEnd: "backbtn" }),
+      ],
+    );
+
+    const result = skips(db, { range: {}, minPlays: 1, limit: 10 });
+
+    expect(result.neverSkipped.map((s) => [s.plays, s.skips, s.playedThrough])).toEqual([[3, 0, 2]]);
+    expect(result.mostSkippedArtists.map((a) => [a.artist, a.playedThrough])).toEqual([["Artist N", 2]]);
   });
 
   test("an exit in the outro is played through and does not count against the song", () => {
@@ -266,6 +299,20 @@ describe("moment split", () => {
     expect(momentSplit(db, { range: {}, minPlays: 11, minContextPlays: 3, limit: 10, weekendDays: WEEKEND }).eligibleSongs).toBe(0);
   });
 
+  test("how a play started is not a context for the split", () => {
+    const db = testDb();
+    const plays = [];
+    for (let i = 1; i <= 5; i++) {
+      plays.push(play(`2026-01-${String(i).padStart(2, "0")}T10:00:00Z`, uri("s"), 200000, { reasonStart: "clickrow" }));
+      plays.push(play(`2026-01-${String(i + 10).padStart(2, "0")}T10:00:00Z`, uri("s"), 2000, { reasonStart: "fwdbtn", skipped: true, reasonEnd: "fwdbtn" }));
+    }
+    seed(db, [track("s", "Song S", "Artist", "Album", { durationMs: 240000 })], plays);
+
+    const result = momentSplit(db, { range: {}, minPlays: 8, minContextPlays: 3, limit: 10, weekendDays: WEEKEND });
+
+    expect(result.songs.map((s) => s.class)).toEqual(["mixed"]);
+  });
+
   test("classify rules", () => {
     const ctx = (skipRate: number) => ({ dimension: "hourBucket" as const, value: "x", plays: 5, skips: 0, skipRate });
     expect(classify(0.1, [ctx(1)])).toBe("keeper");
@@ -273,6 +320,7 @@ describe("moment split", () => {
     expect(classify(0.9, [ctx(0.9)])).toBe("skipped_everywhere");
     expect(classify(0.9, [ctx(0.2)])).toBe("mixed");
     expect(classify(0.5, [ctx(0.5)])).toBe("mixed");
+    expect(classify(0.9, [ctx(0.2), { ...ctx(1), dimension: "startMode" }])).toBe("mixed");
   });
 });
 
@@ -424,7 +472,8 @@ describe("tag analytics", () => {
     expect(genres.coverage.share).toBe(1);
     expect(moodSeries(db, { range: {}, period: "year" }).series).toContainEqual({ period: "2026", value: "chill", hours: h(410_000), plays: 3 });
     const at13 = energyByHour(db, { range: {} }).hours[13]!;
-    expect(at13).toEqual({ hour: 13, energy: 3.33, valence: 2, listens: 3 });
+    expect(at13).toEqual({ hour: 13, energy: 3.33, valence: 2, listens: 3, days: 3, difference: null, standsOut: false });
+    expect(energyByHour(db, { range: {} })).toMatchObject({ average: 3.33, verdict: "unknown" });
   });
 });
 

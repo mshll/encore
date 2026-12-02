@@ -4,7 +4,8 @@ import type { ContextDimension, SkipProfile } from "../api/types";
 import { contextLabel, DIMENSION_LABELS, fmtInt, fmtPct } from "../lib/format";
 import { RateMeter } from "./RateMeter";
 
-const DIMENSIONS: ContextDimension[] = ["hourBucket", "shuffle", "startMode", "dayType", "device"];
+/** How a play started is left out: a play started by next follows a skip, so that context leads almost every page. */
+const DIMENSIONS: ContextDimension[] = ["hourBucket", "shuffle", "dayType", "device"];
 
 export type ContextRate = { dimension: ContextDimension; value: string; plays: number; skipRate: number };
 

@@ -487,13 +487,15 @@ export type Eras = {
 
 export type Clock = { cells: { weekday: number; hour: number; hours: number; plays: number }[] };
 
+export type PlayedThrough = { playedThrough: number };
+
 export type Skips = {
   minPlays: number;
   summary: { plays: number; skips: number; skipRate: number | null; earlySkips: number; outcomes: Record<PlayOutcome | "unknown", number> };
-  mostSkippedTracks: Song[];
-  mostSkippedArtists: ArtistStats[];
-  earlySkips: Song[];
-  neverSkipped: Song[];
+  mostSkippedTracks: (Song & PlayedThrough)[];
+  mostSkippedArtists: (ArtistStats & PlayedThrough)[];
+  earlySkips: (Song & PlayedThrough)[];
+  neverSkipped: (Song & PlayedThrough)[];
   profile: SkipProfile;
 };
 
@@ -535,9 +537,14 @@ export type Devices = {
 
 export type PendingTags = { items: { uri: string; name: string; artist: string; album: string | null; listens: number }[]; total: number; limit: number; offset: number };
 
+export type EnergyVerdict = "varies" | "level" | "unknown";
+
 export type Energy = {
   coverage: { hoursTagged: number; hoursTotal: number; share: number | null };
-  hours: { hour: number; energy: number | null; valence: number | null; listens: number }[];
+  average: number | null;
+  verdict: EnergyVerdict;
+  rules: { minDays: number; minDifference: number; minZ: number; minJudgedHours: number };
+  hours: { hour: number; energy: number | null; valence: number | null; listens: number; days: number; difference: number | null; standsOut: boolean }[];
 };
 
 export type TagSeries = {
@@ -1012,7 +1019,7 @@ export type StartCounts = Record<StartKind | "plays" | "shuffled", number> & { s
 
 export type PlayStarts = {
   coverage: { plays: number; counted: number; share: number | null };
-  totals: StartCounts;
+  totals: StartCounts & { skipRates: Record<StartKind, number | null> };
   months: (StartCounts & { month: string })[];
 };
 

@@ -10,6 +10,7 @@ import { Grid } from "../components/dither-kit/grid";
 import type { DitherColor } from "../components/dither-kit/palette";
 import { Radar } from "../components/dither-kit/radar";
 import { RadarChart } from "../components/dither-kit/radar-chart";
+import { ReferenceLine } from "../components/dither-kit/reference-line";
 import { Tooltip } from "../components/dither-kit/tooltip";
 import { XAxis } from "../components/dither-kit/x-axis";
 import { YAxis } from "../components/dither-kit/y-axis";
@@ -78,6 +79,8 @@ export function DitherBars({
   table,
   height = 220,
   maxTicks,
+  yDomain,
+  xHeading = "Period",
 }: {
   label: string;
   rows: Row[];
@@ -91,6 +94,9 @@ export function DitherBars({
   height?: number;
   /** Most x labels to show; defaults to 7 on desktop, 4 on a phone. */
   maxTicks?: number;
+  /** A fixed value axis; one that reaches below zero draws bars up and down from a zero line. */
+  yDomain?: readonly [number, number];
+  xHeading?: string;
 }) {
   const config: ChartConfig = { [valueKey]: { label: valueLabel, color: "green" } };
   const desktop = useDesktop();
@@ -100,19 +106,20 @@ export function DitherBars({
       label={label}
       height={height}
       columns={[
-        { key: tipLabel, label: "Period" },
+        { key: tipLabel, label: xHeading },
         { key: valueKey, label: valueLabel },
       ]}
       rows={rows}
       format={format}
       table={table}
     >
-      <BarChart data={rows} config={config} margins={{ left: 44 }} className="size-full">
+      <BarChart data={rows} config={config} yDomain={yDomain} margins={{ left: 44 }} className="size-full">
         <Grid />
         <XAxis dataKey={xKey} tickFormatter={(v, i) => xFormat(String(v), i)} maxTicks={ticks} />
         <YAxis tickFormatter={(v) => (v === 0 ? "0" : format(v))} />
         <Tooltip labelKey={tipLabel} valueFormatter={(v) => format(v)} />
         <Bar dataKey={valueKey} variant="gradient" />
+        {yDomain && yDomain[0] < 0 && <ReferenceLine y={0} strokeDasharray="0" className="stroke-chart-axis" />}
       </BarChart>
     </Frame>
   );

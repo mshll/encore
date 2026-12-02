@@ -21,6 +21,7 @@ import { SongContext, SongMenu } from "../ui/SongMenu";
 import { EmptyState, ErrorState } from "../ui/States";
 import { StartSessionButton } from "../ui/StartSessionButton";
 import { PatternsFrame } from "./PatternsFrame";
+import { SkipLists } from "./skips/Lists";
 import { StartsSection } from "./skips/Starts";
 
 const CLASSES: MomentClass[] = ["wrong_moment", "keeper", "mixed", "skipped_everywhere"];
@@ -189,6 +190,7 @@ function SkipsView({ range }: { range: Range }) {
       <StartsSection range={range} />
       <ContextGroups profile={q.data.profile} plays={summary.plays} overall={summary.skipRate} />
       <ClassSongs range={range} cls={cls} onClass={setCls} />
+      <SkipLists data={q.data} />
     </div>
   );
 }

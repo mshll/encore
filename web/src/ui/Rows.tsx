@@ -28,6 +28,8 @@ type RowProps = {
   art: { src: string | null | undefined; kind: ArtKind };
   rank?: number;
   value?: ReactNode;
+  /** A figure column wide enough for a caption under the figure. */
+  wideValue?: boolean;
   /** Share of the top row, 0 to 1; draws the dither meter when the list is 512px or wider. */
   share?: number;
   /** A shorter meter, shown from 240px: for lists in narrow columns (Home's three). */
@@ -45,7 +47,7 @@ type RowProps = {
 const HIDE_ON_ACTIONS =
   "md:transition-opacity md:duration-150 md:group-hover:opacity-0 md:can-hover:group-focus-within:opacity-0 md:can-hover:group-has-[[data-open]]:opacity-0";
 
-export function Row({ to, title, subtitle, art, rank, value, share, narrowMeter, song, style }: RowProps) {
+export function Row({ to, title, subtitle, art, rank, value, wideValue, share, narrowMeter, song, style }: RowProps) {
   const playback = usePlayback();
   const actionsOver = value !== undefined;
   const body = (
@@ -59,7 +61,7 @@ export function Row({ to, title, subtitle, art, rank, value, share, narrowMeter,
       </span>
       {share !== undefined && <DitherMeter share={share} className={cx("pointer-events-none hidden shrink-0", narrowMeter ? "w-10 @[15rem]:block" : "w-24 @lg:block")} />}
       {value !== undefined && (
-        <span className={cx("pointer-events-none w-16 shrink-0 text-right text-secondary tabular", song && actionsOver && HIDE_ON_ACTIONS)}>{value}</span>
+        <span className={cx("pointer-events-none shrink-0 text-right text-secondary tabular", wideValue ? "w-28" : "w-16", song && actionsOver && HIDE_ON_ACTIONS)}>{value}</span>
       )}
       {song && (
         <span

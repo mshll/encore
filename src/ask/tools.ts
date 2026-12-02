@@ -157,7 +157,7 @@ export function askTools(db: Db, { homeCountry, weekendDays, timezone }: { homeC
     }),
     tool({
       name: "energy_by_hour",
-      description: "Average tagged energy and valence (1-5) of listens per local hour.",
+      description: "Average tagged energy and valence (1-5) of listens per local hour, each judged hour's difference from the range's average, and a verdict: varies (an hour stands out), level (none does) or unknown (too few days to say). Only call an hour calmer or more intense when it stands out.",
       schema: z.strictObject(range),
       run: (input) => energyByHour(db, { range: checkRange(input) }),
     }),
@@ -218,7 +218,7 @@ export function askTools(db: Db, { homeCountry, weekendDays, timezone }: { homeC
     tool({
       name: "play_starts",
       description:
-        "How music plays began in a period, overall and by month, from the Spotify export's start reason: chosen (the owner clicked a row or pressed play), playedOn (the song before ended and this followed), nextBack (next or back pressed), other; shuffled is the share on shuffle. API and live plays are left out: check coverage. A play reached by next is not a judgement of the song before.",
+        "How music plays began in a period, overall and by month, from the Spotify export's start reason: chosen (the owner clicked a row or pressed play), playedOn (the song before ended and this followed), nextBack (next or back pressed), other; shuffled is the share on shuffle; skipRates is the share of each kind skipped. API and live plays are left out: check coverage. A play reached by next is not a judgement of the song before.",
       schema: z.strictObject(range),
       run: (r) => playStarts(db, { range: checkRange(r) }),
     }),

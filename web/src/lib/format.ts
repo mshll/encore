@@ -1,4 +1,4 @@
-import type { ContextDimension, Device, MomentClass, PlayOutcome } from "../api/types";
+import type { ContextDimension, Device, MomentClass, PlayOutcome, StartKind } from "../api/types";
 
 const int = new Intl.NumberFormat("en");
 const one = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
@@ -119,6 +119,8 @@ export const DEVICE_LABELS: Record<Device, string> = {
   other: "Other device",
 };
 
+export const START_LABELS: Record<StartKind, string> = { chosen: "You chose", playedOn: "Played on", nextBack: "Next or back", other: "Other" };
+
 export const DIMENSION_LABELS: Record<ContextDimension, string> = {
   hourBucket: "Time of day",
   dayType: "Day",
@@ -134,8 +136,6 @@ const CONTEXT_VALUES: Record<string, string> = {
   evening: "Evening, 18–24",
   on: "Shuffle on",
   off: "Shuffle off",
-  chosen: "You picked it",
-  auto: "Came from the queue",
 };
 
 const listDays = (days: number[]) => {
@@ -192,8 +192,6 @@ const CONTEXT_PHRASES: Record<string, string> = {
   weekend: "on weekends",
   on: "on shuffle",
   off: "with shuffle off",
-  chosen: "when you pick it",
-  auto: "when it comes from the queue",
 };
 
 export function contextPhrase(dimension: ContextDimension, value: string): string {

@@ -257,7 +257,7 @@ export function createEncoreMcpServer({ db, settings, services, spotify, now }: 
     "play_starts",
     {
       description:
-        "How music plays began in a date range, overall and by month, from the Spotify export's start reason: chosen (clicked a row or pressed play), playedOn (the song before ended), nextBack (next or back pressed), other (app opened, remote, error); shuffled is the share played on shuffle. API and live plays are left out; coverage says how many plays count.",
+        "How music plays began in a date range, overall and by month, from the Spotify export's start reason: chosen (clicked a row or pressed play), playedOn (the song before ended), nextBack (next or back pressed), other (app opened, remote, error); shuffled is the share played on shuffle; skipRates is the share of each kind skipped. API and live plays are left out; coverage says how many plays count.",
       inputSchema: z.object(range),
     },
     async ({ from, to }) => json(playStarts(db, { range: { from, to } })),

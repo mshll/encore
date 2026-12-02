@@ -123,6 +123,20 @@ describe("play starts", () => {
     expect(playStarts(d, { range: {} }).coverage.counted).toBe(1);
   });
 
+  test("skip rate per start kind, over plays with a known ending", () => {
+    const d = db(
+      started("2026-05-02T10:00:00Z", "clickrow"),
+      started("2026-05-02T10:10:00Z", "clickrow", { reasonEnd: "fwdbtn", msPlayed: 10_000 }),
+      started("2026-05-02T10:20:00Z", "fwdbtn", { reasonEnd: "fwdbtn", msPlayed: 10_000 }),
+      started("2026-05-02T10:30:00Z", "trackdone", { reasonEnd: "endplay" }),
+      started("2026-05-02T10:40:00Z", "trackdone", { reasonEnd: null }),
+    );
+
+    const { skipRates } = playStarts(d, { range: {} }).totals;
+
+    expect(skipRates).toEqual({ chosen: 0.5, playedOn: 0, nextBack: 1, other: null });
+  });
+
   test("months are local", () => {
     const d = db(started("2026-05-31T22:00:00Z", "clickrow"));
 

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useDecades, useEnergy, usePendingTags, useTagSeries, useTimeSeries } from "../api/queries";
 import type { Energy, TagSeries } from "../api/types";
-import { DitherArea, DitherBars, DitherLine } from "../charts/Dither";
+import { DitherArea, DitherBars } from "../charts/Dither";
 import { DitherMeter } from "../charts/DitherMeter";
 import { InlineFact, InlineShare } from "../charts/Inline";
 import { periodTick } from "../charts/ticks";
@@ -24,7 +24,6 @@ import { VarietyAndSeasons } from "./taste/Variety";
 type Kind = "genres" | "moods";
 
 const TAGS = 8;
-const ENERGY_DOMAIN = [1, 5] as const;
 const pct = (v: number) => `${Math.round(v)}%`;
 
 function TagList({ data, selected, onSelect, kind }: { data: TagSeries; selected: string; onSelect: (tag: string) => void; kind: Kind }) {
@@ -93,33 +92,48 @@ function TagTrend({ data, tag, range }: { data: TagSeries; tag: string; range: R
   );
 }
 
-function energyLine(hours: Energy["hours"]): string | null {
-  const known = hours.filter((h) => h.energy !== null);
-  if (known.length < 2) return null;
-  const high = known.reduce((a, b) => (b.energy! > a.energy! ? b : a));
-  const low = known.reduce((a, b) => (b.energy! < a.energy! ? b : a));
-  return `Most intense around ${fmtHour(high.hour)} (${high.energy!.toFixed(1)} of 5), calmest around ${fmtHour(low.hour)} (${low.energy!.toFixed(1)}).`;
+const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
+
+function standoutLine(hours: Energy["hours"]): string {
+  const out = hours.filter((h) => h.standsOut);
+  const high = out.filter((h) => h.difference! > 0).sort((a, b) => b.difference! - a.difference!)[0];
+  const low = out.filter((h) => h.difference! < 0).sort((a, b) => a.difference! - b.difference!)[0];
+  const parts = [
+    high && `more intense than usual around ${fmtHour(high.hour)} (${signed(high.difference!)})`,
+    low && `calmer around ${fmtHour(low.hour)} (${signed(low.difference!)})`,
+  ].filter(Boolean);
+  const line = parts.join(", ");
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
 }
 
 function EnergyByHour({ range }: { range: Range }) {
   const q = useEnergy(range);
   if (q.isError) return <ErrorState size="inline" error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <ChartSkeleton className="h-52" />;
-  const rows = q.data.hours.filter((h) => h.energy !== null).map((h) => ({ hour: h.hour, title: fmtHour(h.hour), energy: h.energy! }));
-  const line = energyLine(q.data.hours);
-  if (!line) return null;
+  const { verdict, average, hours, rules } = q.data;
+  if (verdict === "unknown" || average === null) return null;
+  if (verdict === "level")
+    return (
+      <Section title="Energy through the day" description={`Level all day: no hour stands apart from your average of ${average.toFixed(1)} of 5.`}>
+        {null}
+      </Section>
+    );
+  const judged = hours.filter((h) => h.difference !== null);
+  const reach = Math.max(rules.minDifference, Math.ceil(Math.max(...judged.map((h) => Math.abs(h.difference!))) * 10) / 10);
+  const rows = judged.map((h) => ({ hour: h.hour, title: fmtHour(h.hour), difference: h.difference! }));
   return (
-    <Section title="Energy through the day" description={line}>
-      <DitherLine
-        label="Average song energy by hour, 1 calm to 5 intense"
+    <Section title="Energy through the day" description={standoutLine(hours)}>
+      <DitherBars
+        label={`Song energy by hour against your average of ${average.toFixed(1)} of 5, hours with listens on ${rules.minDays} days or more`}
         rows={rows}
         xKey="hour"
         tipLabel="title"
-        valueKey="energy"
-        valueLabel="Energy"
-        yDomain={ENERGY_DOMAIN}
+        valueKey="difference"
+        valueLabel="Against your average"
+        xHeading="Hour"
         xFormat={(h) => fmtHour(Number(h))}
-        format={(v) => v.toFixed(1)}
+        format={signed}
+        yDomain={[-reach, reach]}
         height={180}
       />
     </Section>

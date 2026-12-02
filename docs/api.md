@@ -75,14 +75,14 @@ Runs live in memory: a restart ends them.
 - **Song (merged track)**: plays are grouped by `songKey`, not URI. `songKey = normalizedTitle + "|" + normalizedArtist`, where normalization lowercases, strips accents, removes `(feat. ...)`, `(with ...)`, `[ft. ...]`, trailing `feat. ...`, and remaster markers (`- Remastered 2011`, `(Remastered)`), then collapses all punctuation to single spaces. Live versions and other edits stay separate. Artist is the export's `master_metadata_album_artist_name` (Spotify's primary artist for the track) or, for API-only tracks, the first listed artist. Song rows show the name, album, and URI of the song's most-played URI.
 - **Artist**: grouped by artist name string, after aliases: a track credited to an alias counts as its canonical artist everywhere an artist is grouped or filtered (stats, entities, history, recaps, radar, Claude and MCP), and its rows show the canonical name. The song key keeps the credited artist, so songs never merge across an alias. **Album**: grouped by (artist, album name).
 - **Deleted plays**: a deleted play moves to the trash and counts nowhere: no stat, entity, history, recap, taste profile, Claude tool or MCP tool reads it. It stays deleted when the same play arrives again: by its dedupe key from any source, by an api row inside a deleted live play's match window, and by an export row inside a deleted api or live play's match window (the export row takes its place in the trash). Emptying the trash deletes the rows for good but keeps that block.
-- **Context dimensions** (used by the skip split and skip profiles). Only plays with a known outcome:
+- **Context dimensions** (used by skip profiles, and all but `startMode` by the skip split). Only plays with a known outcome:
   - `hourBucket`: `night` 00-05, `morning` 06-11, `afternoon` 12-17, `evening` 18-23 (local hour).
   - `dayType`: `weekend` on the `weekendDays` setting's ISO weekdays (default 5, 6: Friday and Saturday), else `weekday`. Decided at query time, so a change applies to all stored plays.
   - `shuffle`: `on` / `off`.
   - `device`: the device enum below.
-  - `startMode`: `chosen` when `reason_start` is `clickrow`, `playbtn`, or `backbtn` (the owner picked this track); `auto` when it is `trackdone` or `fwdbtn` (the track arrived from the queue). Other start reasons (`appload`, `remote`, `trackerror`, `unknown`) are not a context value.
+  - `startMode`: the start kind, as in How plays start: `chosen`, `playedOn`, `nextBack` or `other`; no value when `reason_start` is null. Until December 2026 it was `chosen` (with `backbtn`) or `auto` (`trackdone`, `fwdbtn`). The skip split leaves it out: a play started by next follows a skip and is skipped about half the time whatever the song, so as a context it marked songs as the wrong moment for how the owner was listening.
 - **Moment split** (`GET /api/stats/skips/split`). A skip is not a dislike: a song played through in some contexts and skipped in others was skipped at the wrong moment. For each song with at least `minPlays` (default 8) plays with a known outcome in the range:
-  1. For each context dimension value with at least `minContextPlays` (default 5) of that song's plays, compute that context's skip rate.
+  1. For each context dimension value (hour bucket, day type, shuffle, device) with at least `minContextPlays` (default 5) of that song's plays, compute that context's skip rate.
   2. A context **works** if its skip rate is `<= 1/3`. A context **fails** if its skip rate is `>= 2/3`.
   3. Classes, checked in this order:
      - `keeper`: overall skip rate `< 0.25`.
@@ -116,7 +116,7 @@ Runs live in memory: a restart ends them.
 
 - **Listening calendar**: music hours (see Hours) and plays on each local day of one calendar year; only days with plays are listed.
 - **Session habits**: sessions as defined above (Session), over the range's music plays. `perDay` is sessions over days with a session (a session belongs to the local day of its first play); `averageMinutes` is the mean wall time; a session starts in the local hour stored with its first play (the hour that play ended); `usualStart` is the hour with the most starts, ties to the earliest.
-- **How plays start**: counted over export rows with a `reason_start` (Spotify's own start reason); API rows have none and live rows infer theirs, so both are left out and `coverage` says how many plays count. `chosen`: `clickrow` or `playbtn` (a row clicked, a search result, the play button); `playedOn`: `trackdone` (the song before ended and this one followed: the queue, an album, a playlist, autoplay); `nextBack`: `fwdbtn` or `backbtn`; `other`: any other reason (`appload`, `remote`, `trackerror`, `unknown`). `shuffled` counts those plays with `shuffle` on. Shares are of counted plays. Unlike the skip context `startMode`, going back is not counted as chosen.
+- **How plays start**: counted over export rows with a `reason_start` (Spotify's own start reason); API rows have none and live rows infer theirs, so both are left out and `coverage` says how many plays count. `chosen`: `clickrow` or `playbtn` (a row clicked, a search result, the play button); `playedOn`: `trackdone` (the song before ended and this one followed: the queue, an album, a playlist, autoplay); `nextBack`: `fwdbtn` or `backbtn`; `other`: any other reason (`appload`, `remote`, `trackerror`, `unknown`). `shuffled` counts those plays with `shuffle` on. Shares are of counted plays. `skipRates` is the skip rate of each kind's counted plays whose ending is known (see Outcome). The skip context `startMode` uses the same kinds.
 - **Variety**: per local week (Monday start, as Records), `artists` counts artists with at least one listen that week and `topShare` is the hours on the week's 10 artists with the most hours over the week's hours. `averageArtists` and `averageTopShare` are plain means over the weeks with plays.
 - **Seasonal favourites**: per artist (by hours) and song (by listens), per calendar year and local month. A month *peaks* in a year when it holds at least 1 h (artist) or 5 listens (song) and at least 3 times the mean of that year's other months with any music. A year with music in fewer than 6 months is not judged. A calendar month that peaks in 2 or more years is a season; items with a season are listed by the number of peak years, then by the amount in them.
 - **Staying power**: per song, over all time, its local days with a listen. Its first run starts on its first listen day; each later listen day within 30 days of the one before extends it, and it ends at the last listen day before a gap of more than 30 days. `days` is calendar days from the first to the last day of the run, inclusive; `activeDays` the days with a listen in it. A song *entered rotation* when `activeDays` is 2 or more; `medianDays` and `medianActiveDays` are over those songs. The range picks songs by their first listen day. A run is `ongoing` when no gap has ended it and its last listen is within 30 days of today.
@@ -604,15 +604,15 @@ Params: `minPlays` (default 10, plays with a known outcome needed to appear in a
   "minPlays": 10,
   "summary": { "plays": 39339, "skips": 13252, "skipRate": 0.345, "earlySkips": 11005,
                "outcomes": { "through": 19415, "early": 11005, "midway": 2247, "interrupted": 5719, "unknown": 953 } },
-  "mostSkippedTracks": [Song],
-  "mostSkippedArtists": [{ "artist": "CeeLo Green", "imageUrl": null, ...Stats }],
-  "earlySkips": [Song],
-  "neverSkipped": [Song],
+  "mostSkippedTracks": [{ ...Song, "playedThrough": 0 }],
+  "mostSkippedArtists": [{ "artist": "CeeLo Green", "imageUrl": null, ...Stats, "playedThrough": 1 }],
+  "earlySkips": [{ ...Song, "playedThrough": 4 }],
+  "neverSkipped": [{ ...Song, "playedThrough": 24 }],
   "profile": SkipProfile
 }
 ```
 
-`summary.outcomes` counts every music play in the range by outcome; `unknown` holds plays without one. `mostSkipped*` sort by skip rate, then volume. `earlySkips` sorts by early-skip count. `neverSkipped` is songs with 0 skips, sorted by plays. `profile` is the skip rate per context value over every play in the range with a known outcome (see Context dimensions).
+`summary.outcomes` counts every music play in the range by outcome; `unknown` holds plays without one. `mostSkipped*` sort by skip rate, then volume. `earlySkips` sorts by early-skip count. `neverSkipped` is songs with 0 skips, sorted by plays; interrupted plays count, so `playedThrough` can be under `plays`. `playedThrough` counts plays played through in the range (see Outcome). `profile` is the skip rate per context value over every play in the range with a known outcome (see Context dimensions).
 
 ### `GET /api/stats/skips/split`
 
@@ -839,11 +839,12 @@ See How plays start. Months are local, oldest first, only months with counted pl
 ```json
 { "coverage": { "plays": 39339, "counted": 39328, "share": 1 },
   "totals": { "plays": 39328, "chosen": 2683, "playedOn": 17012, "nextBack": 18358, "other": 1275, "shuffled": 28144,
-    "shares": { "chosen": 0.068, "playedOn": 0.433, "nextBack": 0.467, "other": 0.032, "shuffled": 0.716 } },
+    "shares": { "chosen": 0.068, "playedOn": 0.433, "nextBack": 0.467, "other": 0.032, "shuffled": 0.716 },
+    "skipRates": { "chosen": 0.169, "playedOn": 0.144, "nextBack": 0.566, "other": 0.195 } },
   "months": [{ "month": "2021-05", "plays": 14, "chosen": 1, "playedOn": 6, "nextBack": 6, "other": 1, "shuffled": 0, "shares": { ... } }] }
 ```
 
-Shares are `null` when nothing counts.
+Shares are `null` when nothing counts; a skip rate is `null` when no play of that kind has a known ending.
 
 #### `GET /api/stats/variety`
 
@@ -916,9 +917,15 @@ Work with zero tags (empty `totals`/`series`, `null` energy). Tags attach to son
 
   A song with 2 genres counts its full hours toward both, so values can sum to more than the total.
 
-- `GET /api/stats/tags/energy`: average energy and valence (1-5) of tagged listens per local hour. Always 24 entries.
+- `GET /api/stats/tags/energy`: average energy and valence (1-5) of tagged listens per local hour, and whether any hour stands apart. Always 24 entries.
 
-  `{ "coverage": {...}, "hours": [{ "hour": 0, "energy": 3.4, "valence": 2.9, "listens": 120 }] }` (`energy`/`valence` are `null` when `listens` is 0).
+  ```json
+  { "coverage": {...}, "average": 2.74, "verdict": "level",
+    "rules": { "minDays": 20, "minDifference": 0.25, "minZ": 3, "minJudgedHours": 12 },
+    "hours": [{ "hour": 0, "energy": 3.4, "valence": 2.9, "listens": 120, "days": 96, "difference": 0.06, "standsOut": false }] }
+  ```
+
+  `energy`/`valence` are `null` when `listens` is 0. `average` is over every tagged listen in the range (`null` with none), so busy hours weigh more. An hour is judged once it has listens on `minDays` local days: `difference` is its energy less `average` (`null` when not judged). It `standsOut` when `difference` is at least `minDifference` either way and at least `minZ` standard errors, the error taken over the hour's days (a day's songs run alike, so counting listens overstates certainty). `verdict`: `varies` when an hour stands out, `level` when none does and `minJudgedHours` hours or more are judged, else `unknown`. The rules were set on the owner's history: with hours shuffled across days (300 shuffles in each of 9 ranges, from a month to all time), chance made an hour stand out in at most 2.7% of the shuffles of any range, and a shift of 0.25 to 0.4 added to one hour stands out over a year.
 
 ## Entities
 

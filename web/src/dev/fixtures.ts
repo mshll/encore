@@ -200,18 +200,43 @@ function emptyFor(path: string, isNew: boolean): unknown {
   if (path === "/api/stats/decades") return { decades: [], listeningAge: null, coverage: { hoursDated: 0, hoursTotal: 0, share: null, playsShare: null } };
   if (path === "/api/stats/podcasts") return { hours: 0, plays: 0, shows: [], recent: [] };
   if (path === "/api/stats/tags/genres" || path === "/api/stats/tags/moods") return { period: "month", coverage: { hoursTagged: 0, hoursTotal: 0, share: null }, totals: [], series: [] };
-  if (path === "/api/stats/tags/energy") return { coverage: { hoursTagged: 0, hoursTotal: 0, share: null }, hours: Array.from({ length: 24 }, (_, hour) => ({ hour, energy: null, valence: null, listens: 0 })) };
+  if (path === "/api/stats/tags/energy") return noEnergy({ hoursTagged: 0, hoursTotal: 0, share: null });
   if (path === "/api/tags/pending") return { items: [], total: 0, limit: 1, offset: 0 };
   if (path === "/api/library/batches" || path === "/api/library/plans" || path === "/api/library/standing" || path === "/api/blocks") return { items: [] };
   if (path === "/api/library/analysis") return unsyncedLibrary(isNew);
   return emptyMoreStats(path, isNew);
 }
 
+const ENERGY_RULES = { minDays: 20, minDifference: 0.25, minZ: 3, minJudgedHours: 12 };
+
+function noEnergy(coverage: Json) {
+  const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, energy: null, valence: null, listens: 0, days: 0, difference: null, standsOut: false }));
+  return { coverage, average: null, verdict: "unknown", rules: ENERGY_RULES, hours };
+}
+
+/** Every hour far from a 2.74 average, the widest swing the 1 to 5 scale allows at either end. */
+function worstEnergy() {
+  const hours = Array.from({ length: 24 }, (_, hour) => {
+    const difference = hour === 3 ? 2.26 : hour === 15 ? -1.74 : Math.round(Math.sin(hour / 3) * 60) / 100;
+    return { hour, energy: 2.74 + difference, valence: 5, listens: 9876543, days: 99999, difference, standsOut: Math.abs(difference) >= 0.25 };
+  });
+  return { coverage: { hoursTagged: 123456.7, hoursTotal: 123456.7, share: 1 }, average: 2.74, verdict: "varies", rules: ENERGY_RULES, hours };
+}
+
 /** More stats (November 2026), empty. */
 function emptyMoreStats(path: string, isNew: boolean): unknown {
   if (path === "/api/stats/calendar") return isNew ? { years: [], year: null, days: [] } : { years: [2026], year: 2026, days: [] };
   if (path === "/api/stats/starts") {
-    const zero = { plays: 0, chosen: 0, playedOn: 0, nextBack: 0, other: 0, shuffled: 0, shares: { chosen: null, playedOn: null, nextBack: null, other: null, shuffled: null } };
+    const zero = {
+      plays: 0,
+      chosen: 0,
+      playedOn: 0,
+      nextBack: 0,
+      other: 0,
+      shuffled: 0,
+      shares: { chosen: null, playedOn: null, nextBack: null, other: null, shuffled: null },
+      skipRates: { chosen: null, playedOn: null, nextBack: null, other: null },
+    };
     return { coverage: { plays: 0, counted: 0, share: null }, totals: zero, months: [] };
   }
   if (path === "/api/stats/variety") return { topArtists: 10, averageArtists: null, averageTopShare: null, weeks: [] };
@@ -228,7 +253,8 @@ function worstMoreStats(path: string, body: Json): unknown {
   if (path === "/api/stats/calendar") return { ...body, days: [{ day: `${body.year as number}-01-01`, hours: 23.99, plays: 98765 }] };
   if (path === "/api/stats/starts") {
     const counts = { plays: 9876543, chosen: 9876543, playedOn: 0, nextBack: 0, other: 0, shuffled: 1, shares: { chosen: 1, playedOn: 0, nextBack: 0, other: 0, shuffled: 0 } };
-    return { coverage: { plays: 98765432, counted: 9876543, share: 0.1 }, totals: counts, months: [{ ...counts, month: "2026-11" }] };
+    const skipRates = { chosen: 1, playedOn: null, nextBack: null, other: null };
+    return { coverage: { plays: 98765432, counted: 9876543, share: 0.1 }, totals: { ...counts, skipRates }, months: [{ ...counts, month: "2026-11" }] };
   }
   if (path === "/api/stats/variety") return { topArtists: 10, averageArtists: 12345.6, averageTopShare: 1, weeks: [{ week: "2026-11-16", artists: 12345, hours: 167.9, topShare: 1 }] };
   if (path === "/api/stats/seasonal") {
@@ -398,7 +424,18 @@ function worsen(path: string, body: Json): unknown {
     const series = (body.series as { artist: string; hours: number[] }[]).slice(0, 2).map((x, i) => ({ artist: i === 0 ? LONG_ARTIST : x.artist, hours: i === 0 ? [98765.4] : x.hours.slice(-1) }));
     return { months: (body.months as string[]).slice(-1), series, artists };
   }
-  if (path === "/api/stats/skips") return { ...body, summary: { plays: 9876543, skips: 4938271, skipRate: 0.5, earlySkips: 4938271, outcomes: { through: 3950617, early: 4938271, midway: 1, interrupted: 987654, unknown: 0 } } };
+  if (path === "/api/stats/skips") {
+    const long = (x: Json) => ({ ...x, name: LONG_SONG, artist: LONG_ARTIST, albumArtUrl: BROKEN_ART, plays: 9876543, skips: 9876543, playedThrough: 9876543 });
+    return {
+      ...body,
+      summary: { plays: 9876543, skips: 4938271, skipRate: 0.5, earlySkips: 4938271, outcomes: { through: 3950617, early: 4938271, midway: 1, interrupted: 987654, unknown: 0 } },
+      minPlays: 1000,
+      mostSkippedTracks: (body.mostSkippedTracks as Json[]).slice(0, 11).map((x, i) => (i === 0 ? long(x) : x)),
+      mostSkippedArtists: (body.mostSkippedArtists as Json[]).slice(0, 1).map((a) => ({ ...a, artist: LONG_ARTIST, imageUrl: BROKEN_ART, plays: 9876543, skips: 9876543, playedThrough: 9876543 })),
+      neverSkipped: (body.neverSkipped as Json[]).slice(0, 1).map(long),
+    };
+  }
+  if (path === "/api/stats/tags/energy") return worstEnergy();
   if (path === "/api/stats/skips/split") {
     const songs = (body.songs as Json[]).slice(0, 1).map((x) => ({ ...x, name: LONG_SONG, artist: LONG_ARTIST, albumArtUrl: BROKEN_ART, plays: 98765 }));
     return { ...body, eligibleSongs: 1234567, counts: { keeper: 123456, wrong_moment: 987654, skipped_everywhere: 1, mixed: 0 }, songs };
@@ -1222,7 +1259,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (fixture === "untagged") {
     if (path === "/api/stats/tags/genres" || path === "/api/stats/tags/moods") return json({ period: "month", coverage: { hoursTagged: 0, hoursTotal: 1444.74, share: 0 }, totals: [], series: [] });
-    if (path === "/api/stats/tags/energy") return json({ coverage: { hoursTagged: 0, hoursTotal: 1444.74, share: 0 }, hours: Array.from({ length: 24 }, (_, hour) => ({ hour, energy: null, valence: null, listens: 0 })) });
+    if (path === "/api/stats/tags/energy") return json(noEnergy({ hoursTagged: 0, hoursTotal: 1444.74, share: 0 }));
     if (path === "/api/tags/pending") return json({ items: [], total: 5055, limit: 1, offset: 0 });
     return realFetch(input, init);
   }
