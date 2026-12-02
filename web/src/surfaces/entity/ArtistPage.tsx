@@ -17,7 +17,7 @@ import { Page, SIDE_COLUMNS, Section, dimWhile, useDocumentTitle } from "../../u
 import { RangePicker } from "../../ui/RangePicker";
 import { Row, RowList } from "../../ui/Rows";
 import { AlsoCounts, CountAsDialog, CountedAs } from "./ArtistAliases";
-import { EntityLoading, EntityMissing, FirstLast, Listening, SkipContext, SongList, usePeriod } from "./parts";
+import { AllTime, EntityLoading, EntityMissing, FirstLast, Listening, SkipContext, SongList, usePeriod } from "./parts";
 
 const releaseDay = (date: string) => (date.length === 10 ? fmtDay(date) : date.length === 7 ? fmtMonth(date) : date);
 
@@ -118,7 +118,7 @@ export function ArtistPage({ name }: { name: string }) {
         title={d.artist}
         art={d.imageUrl}
         kind="artist"
-        detail={<FirstLast totals={d.totals} />}
+        detail={<FirstLast standing={d.standing} />}
         actions={
           <>
             <Button variant="accent" icon={PlayIcon} onClick={() => playback.play(d.tracks.map((t) => t.uri))}>
@@ -141,9 +141,10 @@ export function ArtistPage({ name }: { name: string }) {
         aside={<RangePicker />}
       />
       <Listening totals={d.totals} timeline={d.timeline} />
+      <AllTime standing={d.standing} what="artist" />
       <div className={SIDE_COLUMNS}>
         <Section title="Top songs">
-          <SongList songs={d.tracks} label="Top songs" subtitle={(s) => s.album ?? undefined} />
+          <SongList songs={d.tracks} label="Top songs" metric="listens" subtitle={(s) => [s.album, fmtHours(s.hours)].filter(Boolean).join(" · ")} />
         </Section>
         <div className="flex min-w-0 flex-col gap-10">
           <Albums artist={d.artist} albums={d.albums} />

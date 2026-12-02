@@ -410,6 +410,7 @@ function worsen(path: string, body: Json): unknown {
       albumArtUrl: body.albumArtUrl === undefined ? undefined : BROKEN_ART,
       totals,
       timeline: ((body.timeline as Json[]) ?? []).slice(-1),
+      standing: { ...(body.standing as Json), rank: 98765, share: 0.0001, peakMonth: { month: "2026-11", hours: 98765.4 }, months: ((body.standing as { months: Json[] }).months ?? []).slice(-1).map((m) => ({ ...m, rank: 98765 })) },
       tracks,
       ...(body.albums ? { albums: (body.albums as Json[]).slice(0, 1).map((a) => ({ ...a, album: LONG_ALBUM, albumArtUrl: BROKEN_ART })) } : {}),
       ...(body.uris ? { uris: (body.uris as Json[]).map((u) => ({ ...u, name: LONG_SONG, album: LONG_ALBUM })) } : {}),
@@ -1267,7 +1268,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (path === "/api/entities/artist" && url.searchParams.get("name") === LONG_ARTIST) {
       const profile = { hourBucket: [], dayType: [], shuffle: [], device: [], startMode: [] };
       const song = { songKey: "worst|worst", uri: "spotify:track:0000000000000000000000", name: LONG_SONG, artist: LONG_ARTIST, album: LONG_ALBUM, albumArtUrl: BROKEN_ART, ...ZERO_STATS, hours: 98765.4, plays: 1234567 };
-      return json({ artist: LONG_ARTIST, imageUrl: null, totals: { ...ZERO_STATS, hours: 98765.4, plays: 1234567 }, timeline: [], skipProfile: profile, tracks: [song], albums: [] });
+      const standing = { rank: null, share: null, firstPlayed: "2026-11-14T12:00:00.000Z", lastPlayed: "2026-11-14T12:00:00.000Z", peakMonth: null, months: [{ month: "2026-11", rank: null, hours: 0, listens: 0 }] };
+      return json({ artist: LONG_ARTIST, imageUrl: null, alsoCounts: [], totals: { ...ZERO_STATS, hours: 98765.4, plays: 1234567 }, timeline: [], skipProfile: profile, standing, tracks: [song], albums: [] });
     }
     const res = await realFetch(input, init);
     if (!res.ok) return res;

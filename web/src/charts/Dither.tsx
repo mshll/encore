@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { fmtInt } from "../lib/format";
 import { useDesktop } from "../lib/useMedia";
 import { DataTable } from "./DataTable";
 import { Area, Line } from "../components/dither-kit/area";
@@ -120,6 +121,56 @@ export function DitherBars({
         <Tooltip labelKey={tipLabel} valueFormatter={(v) => format(v)} />
         <Bar dataKey={valueKey} variant="gradient" />
         {yDomain && yDomain[0] < 0 && <ReferenceLine y={0} strokeDasharray="0" className="stroke-chart-axis" />}
+      </BarChart>
+    </Frame>
+  );
+}
+
+/**
+ * A rank per period as bars on a log scale, #1 tallest, so #1 to #10 reads as clearly as #10 to #100. The floor is the
+ * first power of ten at or past the worst rank, with ticks at powers of ten (four at most); the worst still shows. A period with no
+ * rank has no bar.
+ */
+export function DitherRank({
+  label,
+  rows,
+  xFormat,
+  height = 160,
+}: {
+  label: string;
+  /** `title` names the period in the tooltip and the table. */
+  rows: { period: string; title: string; rank: number | null }[];
+  xFormat: (v: string, i: number) => string;
+  height?: number;
+}) {
+  const worst = Math.max(2, ...rows.flatMap((r) => (r.rank === null ? [] : [r.rank])));
+  const decades = Math.ceil(Math.log10(worst));
+  const floor = 10 ** decades;
+  const STUB = 0.15;
+  const lift = (rank: number) => STUB + Math.log10(floor / rank);
+  const rankOf = (v: number) => (v > 0 ? `#${fmtInt(Math.round(floor / 10 ** (v - STUB)))}` : "No rank");
+  const every = Math.ceil((decades + 1) / 4);
+  const ticks = Array.from({ length: Math.floor(decades / every) + 1 }, (_, i) => lift(10 ** (i * every)));
+  const data = rows.map((r) => ({ period: r.period, title: r.title, standing: r.rank === null ? 0 : lift(r.rank) }));
+  const config: ChartConfig = { standing: { label: "Rank", color: "green" } };
+  const desktop = useDesktop();
+  return (
+    <Frame
+      label={label}
+      height={height}
+      columns={[
+        { key: "title", label: "Month" },
+        { key: "standing", label: "Rank" },
+      ]}
+      rows={data}
+      format={rankOf}
+    >
+      <BarChart data={data} config={config} yDomain={[0, lift(1)]} margins={{ left: 44 }} className="size-full">
+        <Grid values={ticks} />
+        <XAxis dataKey="period" tickFormatter={(v, i) => xFormat(String(v), i)} maxTicks={desktop ? 7 : 4} />
+        <YAxis values={ticks} tickFormatter={rankOf} />
+        <Tooltip labelKey="title" valueFormatter={rankOf} />
+        <Bar dataKey="standing" variant="gradient" />
       </BarChart>
     </Frame>
   );

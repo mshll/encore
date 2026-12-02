@@ -15,7 +15,7 @@ import { Page, Section, dimWhile, useDocumentTitle } from "../../ui/Page";
 import { RangePicker } from "../../ui/RangePicker";
 import { SongMenu } from "../../ui/SongMenu";
 import { LinerNotes } from "./LinerNotes";
-import { EntityLoading, EntityMissing, FirstLast, Listening, SkipContext, usePeriod } from "./parts";
+import { AllTime, EntityLoading, EntityMissing, FirstLast, Listening, SkipContext, usePeriod } from "./parts";
 
 /** How the song's skips read across contexts. Worded as context, never as a judgement of the song. */
 const MOMENT: Record<MomentClass, string> = {
@@ -85,7 +85,7 @@ export function SongPage({ songKey }: { songKey: string }) {
             )}
           </>
         }
-        detail={<FirstLast totals={d.totals} />}
+        detail={<FirstLast standing={d.standing} />}
         actions={
           <>
             <Button variant="accent" icon={PlayIcon} onClick={() => playback.play([d.uri])}>
@@ -104,6 +104,7 @@ export function SongPage({ songKey }: { songKey: string }) {
         aside={<RangePicker />}
       />
       <Listening totals={d.totals} timeline={d.timeline} />
+      <AllTime standing={d.standing} what="song" />
       <div className={cx("grid gap-10 @min-[700px]/page:gap-12", d.uris.length > 1 && "@min-[700px]/page:grid-cols-[minmax(0,1fr)_minmax(0,320px)]")}>
         <LinerNotes songKey={d.songKey} />
         <Versions uris={d.uris} />

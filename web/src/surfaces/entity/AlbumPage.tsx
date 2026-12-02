@@ -9,7 +9,7 @@ import { EntityHeader } from "../../ui/EntityHeader";
 import { PlayIcon } from "../../ui/icons";
 import { Page, Section, dimWhile, useDocumentTitle } from "../../ui/Page";
 import { RangePicker } from "../../ui/RangePicker";
-import { EntityLoading, EntityMissing, FirstLast, Listening, SkipContext, SongList, usePeriod } from "./parts";
+import { AllTime, EntityLoading, EntityMissing, FirstLast, Listening, SkipContext, SongList, usePeriod } from "./parts";
 
 export function AlbumPage({ artist, album }: { artist: string; album: string }) {
   const { range } = useRange();
@@ -45,7 +45,7 @@ export function AlbumPage({ artist, album }: { artist: string; album: string }) 
             , {fmtInt(songs)} {songs === 1 ? "song" : "songs"} played
           </>
         }
-        detail={<FirstLast totals={d.totals} />}
+        detail={<FirstLast standing={d.standing} />}
         actions={
           <Button variant="accent" icon={PlayIcon} onClick={() => playback.play(d.tracks.map((t) => t.uri))}>
             Play
@@ -54,6 +54,7 @@ export function AlbumPage({ artist, album }: { artist: string; album: string }) 
         aside={<RangePicker />}
       />
       <Listening totals={d.totals} timeline={d.timeline} />
+      <AllTime standing={d.standing} what="album" />
       <Section title="Songs">
         <SongList songs={d.tracks} label="Songs" initial={20} subtitle={(s) => `${fmtInt(s.listens)} ${s.listens === 1 ? "listen" : "listens"}`} />
       </Section>

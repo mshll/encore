@@ -87,7 +87,7 @@ export function eras(db: Db, { range, limit }: { range: Range; limit: number }) 
   };
 }
 
-function monthRange(months: string[]): string[] {
+export function monthRange(months: string[]): string[] {
   if (months.length === 0) return [];
   const sorted = [...months].sort();
   const out: string[] = [];

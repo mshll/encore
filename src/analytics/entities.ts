@@ -2,8 +2,9 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import { listAliases } from "../artists/aliases";
 import type { Db } from "../db/client";
 import { tracks } from "../db/schema";
-import { hours, LISTEN, MS, MUSIC, musicWhere, periodExpr, type Period, type Range, songStatsSql, songWithStats, STATS, stats, type SongRow, type StatsRow, withArtistImages } from "./common";
+import { hours, iso, LISTEN, MS, MUSIC, musicWhere, periodExpr, type Period, type Range, songStatsSql, songWithStats, STATS, stats, type SongRow, type StatsRow, withArtistImages } from "./common";
 import { classify, skipProfile, type ContextDimension, type ContextStat } from "./skips";
+import { monthRange } from "./top";
 
 type EntityParams = { range: Range; period: Period; weekendDays: readonly number[] };
 
@@ -20,8 +21,61 @@ function base(db: Db, where: SQL, { period, weekendDays }: Pick<EntityParams, "p
   };
 }
 
-function songs(db: Db, where: SQL, limit = 50) {
-  return db.all<SongRow>(sql`select * from (${songStatsSql(where)}) order by ms desc, song_key limit ${limit}`).map(songWithStats);
+type SongOrder = "hours" | "listens";
+
+function songs(db: Db, where: SQL, order: SongOrder = "hours", limit = 50) {
+  const by = sql.raw(order === "listens" ? "listens desc, ms desc" : "ms desc");
+  return db.all<SongRow>(sql`select * from (${songStatsSql(where)}) order by ${by}, song_key limit ${limit}`).map(songWithStats);
+}
+
+/** How one artist, album or song is keyed among its peers (null: in no group), and the figure that ranks them. */
+type Ranked = { key: SQL; value: string; by: "ms" | "listens" };
+
+const RANKED = {
+  artist: (artist: string): Ranked => ({ key: sql`t.artist`, value: artist, by: "ms" }),
+  album: (artist: string, album: string): Ranked => ({ key: sql`t.artist || char(31) || t.album`, value: `${artist}\u001f${album}`, by: "ms" }),
+  song: (songKey: string): Ranked => ({ key: sql`t.song_key`, value: songKey, by: "listens" }),
+};
+
+type StandingRow = { month: string; ms: number; listens: number; first_ts: number; last_ts: number; month_rank: number | null; rank: number | null; all_ms: number; last_month: string };
+
+/**
+ * Where an entity stands in all listening, all time: its rank among its peers, its share of all hours, its peak
+ * month, its first and last play, and its rank in every month from its first month to the last month of listening.
+ * Ranks are competition ranks (ties share the better rank); a month or lifetime with nothing to rank by has none.
+ */
+function standing(db: Db, { key, value, by }: Ranked) {
+  const metric = sql.raw(by);
+  const rows = db.all<StandingRow>(sql`
+    with per as (
+      select ${periodExpr("month")} as month, ${key} as k, sum(${MS}) as ms, coalesce(sum(${LISTEN}), 0) as listens, min(p.ts) as first_ts, max(p.ts) as last_ts
+      from ${MUSIC} where ${musicWhere({})} group by month, k
+    ),
+    monthly as (
+      select *, case when ${metric} > 0 then rank() over (partition by month order by ${metric} desc) end as month_rank from per where k is not null
+    ),
+    overall as (
+      select k, case when ${metric} > 0 then rank() over (order by ${metric} desc) end as rank
+      from (select k, sum(ms) as ms, sum(listens) as listens from per where k is not null group by k)
+    )
+    select m.month, m.ms, m.listens, m.first_ts, m.last_ts, m.month_rank, o.rank, (select sum(ms) from per) as all_ms, (select max(month) from per) as last_month
+    from monthly m join overall o on o.k = m.k where m.k = ${value} order by m.month`);
+  if (rows.length === 0) return null;
+  const first = rows[0]!;
+  const ms = rows.reduce((sum, r) => sum + r.ms, 0);
+  const peak = rows.reduce((best, r) => (r.ms > best.ms ? r : best));
+  const byMonth = new Map(rows.map((r) => [r.month, r]));
+  return {
+    rank: first.rank,
+    share: first.all_ms > 0 ? ms / first.all_ms : null,
+    firstPlayed: iso(Math.min(...rows.map((r) => r.first_ts))),
+    lastPlayed: iso(Math.max(...rows.map((r) => r.last_ts))),
+    peakMonth: peak.ms > 0 ? { month: peak.month, hours: hours(peak.ms) } : null,
+    months: monthRange([first.month, first.last_month]).map((month) => {
+      const r = byMonth.get(month);
+      return { month, rank: r?.month_rank ?? null, hours: hours(r?.ms ?? 0), listens: r?.listens ?? 0 };
+    }),
+  };
 }
 
 export function artistPage(db: Db, { artist, range, period, weekendDays }: EntityParams & { artist: string }) {
@@ -36,7 +90,8 @@ export function artistPage(db: Db, { artist, range, period, weekendDays }: Entit
     imageUrl: withArtistImages(db, [{ artist }])[0]!.imageUrl,
     alsoCounts: listAliases(db, artist).map((a) => a.alias),
     ...page,
-    tracks: songs(db, where),
+    standing: standing(db, RANKED.artist(artist))!,
+    tracks: songs(db, where, "listens"),
     albums: albums.map((a) => ({ album: a.album, albumArtUrl: a.album_art_url, ...stats(a) })),
   };
 }
@@ -46,7 +101,7 @@ export function albumPage(db: Db, { artist, album, range, period, weekendDays }:
   const page = base(db, where, { period, weekendDays });
   if (!page) return null;
   const art = db.all<{ url: string | null }>(sql`select max(album_art_url) as url from tracks where artist = ${artist} and album = ${album}`)[0]?.url ?? null;
-  return { album, artist, albumArtUrl: art, ...page, tracks: songs(db, where) };
+  return { album, artist, albumArtUrl: art, ...page, standing: standing(db, RANKED.album(artist, album))!, tracks: songs(db, where) };
 }
 
 export function trackPage(db: Db, { songKey, uri, range, period, weekendDays }: EntityParams & { songKey?: string; uri?: string }) {
@@ -65,6 +120,7 @@ export function trackPage(db: Db, { songKey, uri, range, period, weekendDays }: 
   return {
     ...songWithStats(rep),
     ...page,
+    standing: standing(db, RANKED.song(key))!,
     class: known >= 8 ? classify(rep.skips / known, contexts) : null,
     uris,
   };

@@ -6,7 +6,7 @@ import { DataTable } from "../charts/DataTable";
 import { DitherHeatmap, HeatLegend, type HeatCell } from "../charts/DitherHeatmap";
 import { monthBounds } from "../lib/dates";
 import { leadInEnd } from "../lib/leadIn";
-import { fmtHours, fmtHoursValue, fmtMonth, fmtMonthLong, fmtMonthShort } from "../lib/format";
+import { fmtHours, fmtHoursValue, fmtInt, fmtMonth, fmtMonthLong, fmtMonthShort } from "../lib/format";
 import { useRange, type Range } from "../lib/range";
 import { useDesktop } from "../lib/useMedia";
 import { Artwork } from "../ui/Artwork";
@@ -109,7 +109,7 @@ function PickDetail({ era, month, hours, led }: { era: Era; month: string; hours
   const page = useArtistPage(era.artist, scope, "month");
   const everyone = useTopArtists(scope, 5);
   const songs = page.data?.tracks.slice(0, 5);
-  const songMax = songs?.[0]?.hours || 1;
+  const songMax = songs?.[0]?.listens || 1;
   const artistMax = everyone.data?.items[0]?.hours || 1;
   return (
     <Section
@@ -129,7 +129,7 @@ function PickDetail({ era, month, hours, led }: { era: Era; month: string; hours
           ) : (
             <RowList label={`Top songs by ${era.artist}, ${fmtMonthLong(month)}`}>
               {songs.map((s, i) => (
-                <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtHours(s.hours)} share={s.hours / songMax} />
+                <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtInt(s.listens)} share={s.listens / songMax} />
               ))}
             </RowList>
           )}

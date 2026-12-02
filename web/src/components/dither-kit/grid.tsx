@@ -6,10 +6,13 @@ export function Grid({
   horizontal = true,
   vertical = false,
   strokeDasharray = "3 3",
+  values,
 }: {
   horizontal?: boolean
   vertical?: boolean
   strokeDasharray?: string
+  /** Fixed line values in place of the scale's own ticks. */
+  values?: number[]
 }) {
   const ctx = useChartPart("Grid")
   if (!ctx.ready) return null
@@ -18,17 +21,15 @@ export function Grid({
   return (
     <g className="stroke-border" strokeDasharray={strokeDasharray}>
       {horizontal &&
-        ctx.y
-          .ticks(4)
-          .map((t) => (
-            <line
-              key={`h-${t}`}
-              x1={0}
-              x2={width}
-              y1={ctx.y(t)}
-              y2={ctx.y(t)}
-            />
-          ))}
+        (values ?? ctx.y.ticks(4)).map((t) => (
+          <line
+            key={`h-${t}`}
+            x1={0}
+            x2={width}
+            y1={ctx.y(t)}
+            y2={ctx.y(t)}
+          />
+        ))}
       {vertical &&
         ctx.data.map((_, i) => (
           <line

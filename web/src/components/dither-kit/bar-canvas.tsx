@@ -101,6 +101,8 @@ export function BarCanvas() {
         const emphasis = s.selectedDataKey ?? s.focusDataKey
         const selDim = emphasis !== null && emphasis !== key ? 0.3 : 1
         for (let i = 0; i < s.dataLength; i++) {
+          // A zero value has no bar, so a missing period reads as a gap, not a sliver on the floor.
+          if (t.top[i] === t.base[i]) continue
           const bp = barProgress(i, s.dataLength, prog)
           const base = t.base[i] ?? rows - 1
           const grown = base + ((t.top[i] ?? base) - base) * bp

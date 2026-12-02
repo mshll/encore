@@ -554,6 +554,17 @@ export type TagSeries = {
   series: { period: string; value: string; hours: number; plays: number }[];
 };
 
+/** Where an artist, album or song stands in all listening, all time. Ranks are competition ranks; null where there is nothing to rank by. */
+export type EntityStanding = {
+  rank: number | null;
+  share: number | null;
+  firstPlayed: string;
+  lastPlayed: string;
+  peakMonth: { month: string; hours: number } | null;
+  /** Every month from the entity's first to the last month of any listening; `rank` is null where it has none. */
+  months: { month: string; rank: number | null; hours: number; listens: number }[];
+};
+
 export type ArtistPage = {
   artist: string;
   imageUrl: string | null;
@@ -562,6 +573,7 @@ export type ArtistPage = {
   totals: Stats;
   timeline: TimePoint[];
   skipProfile: SkipProfile;
+  standing: EntityStanding;
   tracks: Song[];
   albums: ({ album: string; albumArtUrl: string | null } & Stats)[];
 };
@@ -573,6 +585,7 @@ export type AlbumPage = {
   totals: Stats;
   timeline: TimePoint[];
   skipProfile: SkipProfile;
+  standing: EntityStanding;
   tracks: Song[];
 };
 
@@ -580,6 +593,7 @@ export type TrackPage = Song & {
   totals: Stats;
   timeline: TimePoint[];
   skipProfile: SkipProfile;
+  standing: EntityStanding;
   class: MomentClass | null;
   uris: { uri: string; name: string; album: string | null; plays: number }[];
 };

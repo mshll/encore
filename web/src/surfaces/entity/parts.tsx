@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
 import { useLifetime, useTimezone } from "../../api/queries";
-import type { SkipProfile, Song, Stats, TimePoint } from "../../api/types";
+import type { EntityStanding, SkipProfile, Song, Stats, TimePoint } from "../../api/types";
 import { songPath } from "../../app/paths";
-import { DitherArea } from "../../charts/Dither";
+import { DitherArea, DitherRank } from "../../charts/Dither";
 import { ContextRates, contextRates, type ContextRate } from "../../charts/ContextRates";
 import { periodTick, periodTitle } from "../../charts/ticks";
 import { todayIn } from "../../lib/dates";
-import { contextPhrase, fmtAgo, fmtDate, fmtHours, fmtHoursValue, fmtInt, fmtPct } from "../../lib/format";
+import { contextPhrase, fmtAgo, fmtDate, fmtHours, fmtHoursValue, fmtInt, fmtMonth, fmtPct } from "../../lib/format";
 import { periodFor, useRange, type Range } from "../../lib/range";
 import { fillPeriods } from "../../lib/series";
 import { useDesktop } from "../../lib/useMedia";
@@ -29,15 +29,67 @@ export function usePeriod(range: Range) {
   return { period: periodFor(range, lifetime.data?.firstPlayed?.slice(0, 10) ?? null, today), today };
 }
 
-/** First and last play in the range, as one line under the title. */
-export function FirstLast({ totals }: { totals: Stats }) {
+/** The first and last play ever, as one line under the title. */
+export function FirstLast({ standing }: { standing: EntityStanding }) {
   const timezone = useTimezone();
-  if (!totals.firstPlayed || !totals.lastPlayed) return null;
-  if (totals.firstPlayed === totals.lastPlayed) return <>Played once, {fmtDate(totals.firstPlayed, timezone)}</>;
+  if (standing.firstPlayed === standing.lastPlayed) return <>Played once, {fmtDate(standing.firstPlayed, timezone)}</>;
   return (
     <>
-      First played {fmtDate(totals.firstPlayed, timezone)}, last played {fmtAgo(totals.lastPlayed)}
+      First played {fmtDate(standing.firstPlayed, timezone)}, last played {fmtAgo(standing.lastPlayed)}
     </>
+  );
+}
+
+const share = (s: number) => (s < 0.01 ? "Under 1%" : fmtPct(s));
+
+/** The best monthly rank, and when: the answer the rank chart draws. */
+function bestMonth(months: EntityStanding["months"]) {
+  const ranked = months.filter((m) => m.rank !== null);
+  if (ranked.length === 0) return null;
+  const best = Math.min(...ranked.map((m) => m.rank!));
+  const at = ranked.filter((m) => m.rank === best);
+  return `Highest #${fmtInt(best)}, ${at.length === 1 ? `in ${fmtMonth(at[0]!.month)}` : `in ${fmtInt(at.length)} months`}`;
+}
+
+/** Where the entity stands in all listening, all time, whatever the range: rank, share, peak month and rank by month. */
+export function AllTime({ standing, what }: { standing: EntityStanding; what: "artist" | "album" | "song" }) {
+  const desktop = useDesktop();
+  const by = what === "song" ? "listens" : "hours";
+  const best = bestMonth(standing.months);
+  return (
+    <Section title="All time">
+      <div className="grid gap-6 @min-[700px]/page:grid-cols-[minmax(0,240px)_minmax(0,1fr)] @min-[700px]/page:gap-12">
+        <div className="flex flex-col gap-1">
+          {standing.rank === null ? (
+            <p className="text-body font-medium">{by === "listens" ? "No listens yet, so no rank" : "No time listened yet, so no rank"}</p>
+          ) : (
+            <p className="flex items-baseline gap-2">
+              <span className="font-display text-figure text-primary tabular">#{fmtInt(standing.rank)}</span>
+              <span className="text-secondary">
+                {what}, by {by}
+              </span>
+            </p>
+          )}
+          {standing.share !== null && <p className="text-pretty">{share(standing.share)} of everything you played</p>}
+          {standing.peakMonth && (
+            <p className="text-pretty">
+              Peak month {fmtMonth(standing.peakMonth.month)}, <span className="tabular">{fmtHours(standing.peakMonth.hours)}</span>
+            </p>
+          )}
+        </div>
+        {best && (
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="text-secondary">{best}</p>
+            <DitherRank
+              label={`Rank by month, by ${by}`}
+              rows={standing.months.map((m) => ({ period: m.month, title: periodTitle(m.month, "month"), rank: m.rank }))}
+              xFormat={(p) => periodTick(p, "month")}
+              height={desktop ? 140 : 112}
+            />
+          </div>
+        )}
+      </div>
+    </Section>
   );
 }
 
@@ -118,10 +170,22 @@ export function SkipContext({ totals, profile, minPlays = 5, lead }: { totals: S
   );
 }
 
-/** Ranked songs with a show-all toggle past `initial` rows. */
-export function SongList({ songs, label, subtitle, initial = 10 }: { songs: Song[]; label: string; subtitle: (s: Song) => string | undefined; initial?: number }) {
+/** Ranked songs with a show-all toggle past `initial` rows. The figure and meter show `metric`, the order the songs arrive in. */
+export function SongList({
+  songs,
+  label,
+  subtitle,
+  metric = "hours",
+  initial = 10,
+}: {
+  songs: Song[];
+  label: string;
+  subtitle: (s: Song) => string | undefined;
+  metric?: "hours" | "listens";
+  initial?: number;
+}) {
   const [all, setAll] = useState(false);
-  const top = songs[0]?.hours || 1;
+  const top = songs[0]?.[metric] || 1;
   const shown = all ? songs : songs.slice(0, initial);
   return (
     <div className="flex flex-col gap-2">
@@ -134,8 +198,8 @@ export function SongList({ songs, label, subtitle, initial = 10 }: { songs: Song
             title={s.name}
             subtitle={subtitle(s)}
             art={{ src: s.albumArtUrl, kind: "song" }}
-            value={fmtHours(s.hours)}
-            share={s.hours / top}
+            value={metric === "hours" ? fmtHours(s.hours) : fmtInt(s.listens)}
+            share={s[metric] / top}
             song={{ uri: s.uri, name: s.name, songKey: s.songKey, artist: s.artist }}
           />
         ))}

@@ -931,30 +931,46 @@ Work with zero tags (empty `totals`/`series`, `null` energy). Tags attach to son
 
 All accept `from`/`to` and `period` (timeline bucket, default `month`). `404 not_found` when the entity has no music plays in the range.
 
+Every page has `standing` (`EntityStanding`): where the entity stands in all listening, all time, whatever the range.
+
+```json
+"standing": { "rank": 1, "share": 0.082, "firstPlayed": "2024-12-06T12:19:36.000Z", "lastPlayed": "2026-11-09T12:49:01.000Z",
+  "peakMonth": { "month": "2026-08", "hours": 22.6 },
+  "months": [{ "month": "2024-12", "rank": 3, "hours": 4.2, "listens": 61 }, { "month": "2025-01", "rank": null, "hours": 0, "listens": 0 }] }
+```
+
+- `rank`: among all artists or all albums by hours, among all songs by listens. A competition rank: entities tied on the figure share the better rank, and the next one skips (1, 1, 3). `null` when the figure is 0 (a song played but never listened to).
+- `share`: the entity's hours over all music hours. `null` when no play has hours.
+- `firstPlayed`, `lastPlayed`: the first and last play ever. `totals.firstPlayed`/`lastPlayed` stay range-scoped.
+- `peakMonth`: the month with the most hours for the entity; a tie goes to the earlier month. `null` when no month has hours.
+- `months`: every month from the entity's first month to the last month with any music play, so months without it are `rank: null` gaps. `rank` is the month's rank by the same figure and rule as `rank`, `null` when the figure is 0 that month.
+
 ### `GET /api/entities/artist?name=Mac%20Miller`
 
 ```json
 { "artist": "Mac Miller", "imageUrl": "...", "alsoCounts": ["Larry Fisherman"], "totals": Stats,
   "timeline": [{ "period": "2025-01", "hours": 10.2, "plays": 300, "listens": 200 }],
-  "skipProfile": SkipProfile,
+  "skipProfile": SkipProfile, "standing": EntityStanding,
   "tracks": [Song],
   "albums": [{ "album": "Circles", "albumArtUrl": "...", ...Stats }] }
 ```
 
-`tracks` is the top 50 songs by hours. `alsoCounts` lists the artist names that count as this artist (see [Corrections](#corrections)).
+`tracks` is the top 50 songs by listens, then hours. `alsoCounts` lists the artist names that count as this artist (see [Corrections](#corrections)).
 
 A name that counts as another artist is `404 artist_alias` with `details: { "canonical": "..." }`.
 
 ### `GET /api/entities/album?artist=Mac%20Miller&album=Circles`
 
-`{ "album": "Circles", "artist": "Mac Miller", "albumArtUrl": "...", "totals": Stats, "timeline": [...], "skipProfile": SkipProfile, "tracks": [Song] }`
+`{ "album": "Circles", "artist": "Mac Miller", "albumArtUrl": "...", "totals": Stats, "timeline": [...], "skipProfile": SkipProfile, "standing": EntityStanding, "tracks": [Song] }`
+
+`tracks` is the top 50 songs by hours.
 
 ### `GET /api/entities/track?songKey=...` or `?uri=spotify:track:...`
 
 Merged across URIs: any URI of the song gives the same page.
 
 ```json
-{ ...Song, "totals": Stats, "timeline": [...], "skipProfile": SkipProfile,
+{ ...Song, "totals": Stats, "timeline": [...], "skipProfile": SkipProfile, "standing": EntityStanding,
   "class": "wrong_moment",
   "uris": [{ "uri": "spotify:track:...", "name": "Song A", "album": "Album", "plays": 120 }] }
 ```
