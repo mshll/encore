@@ -256,6 +256,7 @@ function WrittenThen({ text, open, onOpenChange }: { text: string; open: boolean
 export function RecapPeriodPage({ slug, periodKey }: { slug: string; periodKey: string }) {
   const kind = isRecapSlug(slug) ? KIND_OF[slug] : null;
   const q = useRecapPeriod(kind ?? "monthly", periodKey);
+  const [, navigate] = useLocation();
   const [sharing, setSharing] = useState(false);
   const [reading, setReading] = useState(false);
   const period = q.data;
@@ -266,6 +267,7 @@ export function RecapPeriodPage({ slug, periodKey }: { slug: string; periodKey: 
   const recap = period?.recap;
   const legacyText = recap?.page.legacyText ?? null;
   const secondary: HeaderAction[] = [];
+  if (recap && kind === "yearly" && !recap.page.quiet) secondary.push({ label: "Play the year", onClick: () => navigate(`${recapPath(kind, periodKey)}/story`) });
   if (recap) secondary.push({ label: "Share", onClick: () => setSharing(true) });
   if (legacyText) secondary.push({ label: "Text written then", onClick: () => setReading(true) });
   return (

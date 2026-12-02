@@ -30,6 +30,9 @@ export function ShareRecap({ recap, open, onOpenChange }: { recap: Digest; open:
             <a className={buttonClass({ size: "sm", variant: "ghost" })} href={`${card}?format=square`} download>
               Download square
             </a>
+            <a className={buttonClass({ size: "sm", variant: "ghost" })} href={`${card}?format=story`} download>
+              Download for a story
+            </a>
           </div>
         </div>
         <PublicLinks

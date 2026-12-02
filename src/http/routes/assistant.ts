@@ -3,12 +3,12 @@ import { z } from "zod";
 import { answerCardInput, makeAnswerCard } from "../../answers/card";
 import { ask, askAnswer, deleteAskThread, getAskThread, listAskThreads } from "../../ask/service";
 import { PICK_STATES } from "../../db/schema";
-import { CARD_FORMATS, makeCard } from "../../covers/card";
+import { CARD_FORMATS, makeCard, RECAP_CARD_FORMATS } from "../../covers/card";
 import { recapCardInput } from "../../digest/card";
 import { recapCover, recapCoverSource } from "../../digest/cover";
 import { RECAP_KINDS, latestKey } from "../../digest/periods";
 import { listRecapPlaylists, recapPlaylistSongs, saveRecapPlaylist } from "../../digest/playlist";
-import { generateDigest, getDigest, listDigests, recapPeriod, renderDigest } from "../../digest/service";
+import { generateDigest, getDigest, listDigests, recapPeriod, renderDigest, storeFigures } from "../../digest/service";
 import { recapTimeline } from "../../digest/timeline";
 import { localTime } from "../../plays/localTime";
 import { DEFAULT_MODELS, priceFor, WEB_SEARCH_PRICE, type ModelPrice } from "../../llm/providers";
@@ -195,6 +195,7 @@ export const digestRoutes = new Hono<Env>()
     const { db, now, settings } = c.var.deps;
     const p = parse(z.object({ kind, key: z.string().max(10) }), c.req.param());
     const today = localTime(now(), settings.get().timezone).day;
+    storeFigures(db, p.kind, p.key, today, now());
     return c.json(await mapped(() => recapPeriod(db, p.kind, p.key, today)));
   })
   .get("/periods/:kind/:key/cover", async (c) => {
@@ -222,9 +223,9 @@ export const digestRoutes = new Hono<Env>()
   .get("/:id", async (c) => c.json(await mapped(() => renderDigest(c.var.deps.db, parse(id, c.req.param()).id))))
   .get("/:id/card", async (c) => {
     const digest = await mapped(() => getDigest(c.var.deps.db, parse(id, c.req.param()).id));
-    const { format } = parse(z.object({ format: z.enum(CARD_FORMATS).default("wide") }), c.req.query());
+    const { format } = parse(z.object({ format: z.enum(RECAP_CARD_FORMATS).default("wide") }), c.req.query());
     const png = await makeCard({ ...recapCardInput(digest.page), format });
-    const name = `encore-${digest.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}${format === "square" ? "-square" : ""}.png`;
+    const name = `encore-${digest.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}${format === "wide" ? "" : `-${format}`}.png`;
     return c.body(new Uint8Array(png), 200, { "content-type": "image/png", "content-disposition": `attachment; filename="${name}"`, "cache-control": "private, no-cache" });
   })
   .post("/generate", async (c) => {

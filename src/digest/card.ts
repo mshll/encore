@@ -19,7 +19,12 @@ export function recapCardInput(page: Pick<RecapPage, "label" | "headline" | "inP
   const artists = page.sections.find((s) => s.id === "artists");
   const songs = page.sections.find((s) => s.id === "songs");
   const art = [...(songs?.songs.map((s) => s.albumArtUrl) ?? []), ...(artists?.top.map((a) => a.imageUrl) ?? [])].filter((u): u is string => !!u);
+  const lists = [
+    { title: "Top artists", items: artists?.top.map((a) => a.artist) ?? [] },
+    { title: "Top songs", items: songs?.songs.map((t) => t.name) ?? [] },
+  ].filter((l) => l.items.length > 0);
   return {
+    lists,
     label: page.inProgress ? `${page.label} so far` : page.label,
     headline: page.headline,
     fallbackHeadline: listening ? `${fmtHoursPhrase(listening.hours)} of music` : page.label,

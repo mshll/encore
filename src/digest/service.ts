@@ -5,9 +5,9 @@ import type { FeatureContext } from "../llm/context";
 import { LlmBudgetExceededError, LlmNotConfiguredError } from "../llm/errors";
 import { localTime } from "../plays/localTime";
 import { recapCoverSource, recapCoverUrl, recapPlaylistRow } from "./cover";
-import { historyStart, isRecapFacts, recapFacts, type RecapFacts } from "./facts";
+import { completeFacts, historyStart, isRecapFacts, recapFacts, type RecapFacts } from "./facts";
 import { writeLines } from "./lines";
-import { recapPage, type RecapLines } from "./page";
+import { factsHeadline, recapPage, type RecapLines } from "./page";
 import { baselineSpan, coveredSpan, humanDatesIn, isRecapKey, latestKey, periodLabel, periodSpan, shiftKey, type RecapKind, type Span } from "./periods";
 import { definingSongs } from "./songs";
 import { recapText } from "./text";
@@ -38,7 +38,9 @@ function title(d: Pick<Row, "kind" | "periodKey"> & { inProgress: boolean }): st
 }
 
 function headlineOf(d: Row): string {
-  return d.lines?.headline ?? humanDatesIn(d.text.split(/\n+/).find((l) => l.trim()) ?? "").trim();
+  if (d.lines?.headline) return d.lines.headline;
+  if (isRecapFacts(d.facts)) return factsHeadline(d.facts.artists[0] ?? null, d.facts.totals.hours);
+  return humanDatesIn(d.text.split(/\n+/).find((l) => l.trim()) ?? "").trim();
 }
 
 const item = (d: Row) => ({
@@ -64,6 +66,27 @@ const view = (db: Db, d: Row) => ({
 });
 
 export type RecapView = ReturnType<typeof view>;
+
+/**
+ * A period opened with no recap gets its figures stored, and a figures-only recap of a period still going is brought up
+ * to yesterday. Neither needs AI, so every period shows its numbers without a tap. Words are added by `generateDigest`.
+ * A stored recap from before a figure existed gains it here, computed for its own span; its other figures stay as stored.
+ */
+export function storeFigures(db: Db, kind: RecapKind, periodKey: string, today: string, now: number): void {
+  if (!isRecapKey(kind, periodKey)) return;
+  const covered = coveredSpan(kind, periodKey, today);
+  const start = historyStart(db);
+  if (!covered || !start || covered.to < start) return;
+  const existing = find(db, kind, periodKey);
+  const completed = existing && isRecapFacts(existing.facts) ? completeFacts(db, kind, existing.facts) : null;
+  if (existing && completed) db.update(digests).set({ facts: completed }).where(eq(digests.id, existing.id)).run();
+  if (existing && (existing.lines !== null || !inProgress(existing) || existing.toDay >= covered.to)) return;
+  const baseline = baselineSpan(kind, periodKey, covered);
+  const stored = { kind, periodKey, fromDay: covered.from, toDay: covered.to, facts: recapFacts(db, kind, covered, start <= baseline.from ? baseline : null) };
+  const values = { ...stored, text: recapText(recapPage(db, { ...stored, text: "", lines: null })), lines: null, model: CODE_RENDERED, createdAt: now };
+  if (existing) db.update(digests).set(values).where(eq(digests.id, existing.id)).run();
+  else db.insert(digests).values(values).onConflictDoNothing().run();
+}
 
 /** The period a scheduled run writes: the week or month that just ended, and in January the year before. */
 export function dueKey(kind: RecapKind, today: string, recapWeekday: number): string {
@@ -186,5 +209,5 @@ export function isDigestDue(db: Db, kind: RecapKind, timezone: string, slot: { w
   if (kind === "yearly" && !t.day.endsWith("-01-01")) return false;
   const key = dueKey(kind, t.day, slot.weekday);
   const stored = find(db, kind, key);
-  return !stored || stored.toDay < periodSpan(kind, key).to;
+  return !stored || stored.toDay < periodSpan(kind, key).to || stored.lines === null;
 }

@@ -3,11 +3,11 @@ import { withArtistImages } from "../analytics/common";
 import type { Db } from "../db/client";
 import { withArtwork } from "../library/artwork";
 import { normalizeTitle, songKey } from "../plays/song";
-import { isRecapFacts, type LegacyFacts, type RecapFacts, type Share, type YearSide } from "./facts";
+import { isRecapFacts, type AlbumHours, type LegacyFacts, type RecapFacts, type Share, type Styles, type YearSide } from "./facts";
 import { baselineLabel, humanDay, humanDatesIn, periodLabel, type RecapKind, type Span } from "./periods";
 import { definingSongs } from "./songs";
 
-export const SECTION_IDS = ["listening", "years", "months", "artists", "songs", "finds", "comebacks", "records", "taste", "rhythm"] as const;
+export const SECTION_IDS = ["listening", "tops", "years", "months", "race", "artists", "albums", "songs", "finds", "comebacks", "records", "styles", "taste", "days", "rhythm"] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 /** Claude's words for a recap: a headline and one take per section, none with a digit in it. */
@@ -26,6 +26,7 @@ export type RecapMilestone =
   | { kind: "artist"; threshold: number; day: string; artist: string; imageUrl: string | null }
   | { kind: "total"; threshold: number; day: string };
 
+type DaySong = { songKey: string; uri: string; name: string; artist: string; albumArtUrl: string | null };
 type Mover = { artist: string; imageUrl: string | null; hours: number; before: number };
 type SongItem = { songKey: string; uri: string | null; name: string; artist: string; albumArtUrl: string | null; listens: number };
 
@@ -54,6 +55,23 @@ export type RecapSection =
       genres: { value: string; a: number; b: number }[];
       moods: { value: string; a: number; b: number }[];
     }
+  | {
+      id: "tops";
+      take: string | null;
+      artist: { artist: string; imageUrl: string | null; hours: number; share: number; listens: number } | null;
+      song: (SongItem & { hours: number }) | null;
+      album: AlbumHours | null;
+    }
+  | { id: "albums"; take: string | null; albums: AlbumHours[] }
+  | ({ id: "styles"; take: string | null } & Styles)
+  | { id: "race"; take: string | null; months: string[]; artists: { artist: string; imageUrl: string | null; ranks: (number | null)[] }[] }
+  | {
+      id: "days";
+      take: string | null;
+      first: { day: string; song: DaySong } | null;
+      discovery: { day: string; songs: number } | null;
+      loop: { day: string; listens: number; song: DaySong } | null;
+    }
   | { id: "rhythm"; take: string | null; day: { day: string; hours: number }; hour: { hour: number; hours: number } | null; byHour: number[] | null; streak: Run | null };
 
 export type RecapPage = {
@@ -81,19 +99,45 @@ type Stored = { kind: RecapKind; periodKey: string; fromDay: string; toDay: stri
 const take = (lines: RecapLines | null, id: SectionId) => lines?.takes[id]?.trim() || null;
 
 const QUIET_LISTENS = 5;
+/** Styles show once most of the period's hours are on tagged songs; below that the shares mislead. */
+const STYLES_COVERAGE = 0.5;
 const QUIET_HOURS = 0.5;
 const TASTE_MOVE = 0.05;
 
 export function fmtHoursPhrase(hours: number): string {
   if (hours * 60 < 1) return "under a minute";
-  if (Math.round(hours * 60) < 60) return `${Math.round(hours * 60)} minutes`;
-  return `${hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours)} hours`;
+  const minutes = Math.round(hours * 60);
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  const rounded = hours < 10 ? Math.round(hours * 10) / 10 : Math.round(hours);
+  return `${rounded} ${rounded === 1 ? "hour" : "hours"}`;
 }
 
-function factsHeadline(top: string | null, hours: number): string {
+/** "Most of it" only when the top artist holds most of the hours; otherwise the artist only leads. */
+export function factsHeadline(top: { artist: string; hours: number } | null, hours: number): string {
   if (hours <= 0) return "No listening";
-  return top ? `${fmtHoursPhrase(hours)} of music, most of it ${top}` : `${fmtHoursPhrase(hours)} of music`;
+  if (!top) return `${fmtHoursPhrase(hours)} of music`;
+  return `${fmtHoursPhrase(hours)} of music, ${top.hours / hours > 0.5 ? "most of it" : "led by"} ${top.artist}`;
 }
+
+const YEAR_RANKS = 10;
+/** The year before must hold at least this share of the year's hours: against a thin year every change looks huge. */
+const YEAR_BEFORE_SHARE = 0.25;
+
+/** A year whose year before had too little listening is shown without the comparison, as if there were none. */
+function thinYearBefore(kind: RecapKind, f: RecapFacts): number | null {
+  if (kind !== "yearly") return null;
+  const before = f.totals.before?.hours ?? f.years?.a.hours ?? null;
+  const now = f.totals.before ? f.totals.hours : (f.years?.b.hours ?? f.totals.hours);
+  return before !== null && before < now * YEAR_BEFORE_SHARE ? before : null;
+}
+
+function withoutBaseline(f: RecapFacts): RecapFacts {
+  const plain = (s: Share) => ({ ...s, before: null });
+  return { ...f, baseline: null, totals: { ...f.totals, before: null }, movers: { up: [], down: [] }, genres: f.genres.map(plain), moods: f.moods.map(plain), years: null };
+}
+
+/** A year is compared with the year before only when the history covers that year from January. */
+const coveredYear = (f: RecapFacts) => f.years != null && f.historyStart !== null && f.historyStart <= `${f.years.a.year}-01-31`;
 
 function images(db: Db, names: string[]): Map<string, string | null> {
   return new Map(withArtistImages(db, [...new Set(names)].map((artist) => ({ artist }))).map((a) => [a.artist, a.imageUrl]));
@@ -107,12 +151,14 @@ function noteFor(facts: RecapFacts, label: string): string | null {
     : `Your history starts ${start}, so there is nothing earlier to compare with.`;
 }
 
-function pageFromFacts(db: Db, d: Stored, f: RecapFacts, label: string): Pick<RecapPage, "sections" | "headline" | "headlineBy" | "compare" | "note" | "quiet"> {
+function pageFromFacts(db: Db, d: Stored, stored: RecapFacts, label: string): Pick<RecapPage, "sections" | "headline" | "headlineBy" | "compare" | "note" | "quiet"> {
+  const thin = thinYearBefore(d.kind, stored);
+  const f = thin !== null ? withoutBaseline(stored) : stored;
   const lines = d.lines;
   const quiet = f.totals.listens < QUIET_LISTENS || f.totals.hours < QUIET_HOURS;
   const pics = images(
     db,
-    [...f.artists, ...f.movers.up, ...f.movers.down, ...(f.comebacks ?? []), ...(f.years?.artists ?? [])]
+    [...f.artists, ...f.movers.up, ...f.movers.down, ...(f.comebacks ?? []), ...(f.years?.artists ?? []), ...(f.race?.artists ?? [])]
       .map((a) => a.artist)
       .concat(f.months.flatMap((m) => (m.artist ? [m.artist] : [])), f.finds?.artists.top.map((a) => a.artist) ?? []),
   );
@@ -132,7 +178,10 @@ function pageFromFacts(db: Db, d: Stored, f: RecapFacts, label: string): Pick<Re
     },
   ];
   if (!quiet) {
-    const years = f.years ? { id: "years" as const, take: take(lines, "years"), ...f.years, artists: f.years.artists.map((a) => ({ ...a, imageUrl: pic(a.artist) })) } : null;
+    const years =
+      f.years && coveredYear(f)
+        ? { id: "years" as const, take: take(lines, "years"), ...f.years, artists: f.years.artists.filter((a) => a.b !== null && a.b.rank <= YEAR_RANKS).map((a) => ({ ...a, imageUrl: pic(a.artist) })) }
+        : null;
     if (years) sections.push(years);
     if (f.months.length >= 2)
       sections.push({ id: "months", take: take(lines, "months"), months: f.months.map((m) => ({ ...m, imageUrl: m.artist ? pic(m.artist) : null })) });
@@ -144,6 +193,29 @@ function pageFromFacts(db: Db, d: Stored, f: RecapFacts, label: string): Pick<Re
         up: f.movers.up.map(mover),
         down: f.movers.down.map(mover),
       });
+    const topSong = f.songs[0] ? withArtwork(db, [f.songs[0]])[0]! : null;
+    const topArtist = f.artists[0];
+    sections.push({
+      id: "tops",
+      take: take(lines, "tops"),
+      artist: topArtist ? { artist: topArtist.artist, imageUrl: pic(topArtist.artist), hours: topArtist.hours, share: f.totals.hours ? topArtist.hours / f.totals.hours : 0, listens: topArtist.listens } : null,
+      song: topSong ? { songKey: topSong.songKey, uri: topSong.uri, name: topSong.name, artist: topSong.artist, albumArtUrl: topSong.albumArtUrl, listens: topSong.listens, hours: topSong.hours } : null,
+      album: f.albums?.[0] ?? null,
+    });
+    if (f.race) sections.push({ id: "race", take: take(lines, "race"), months: f.race.months, artists: f.race.artists.map((a) => ({ ...a, imageUrl: pic(a.artist) })) });
+    if (f.albums?.length) sections.push({ id: "albums", take: take(lines, "albums"), albums: f.albums });
+    if (f.styles && f.styles.coverage >= STYLES_COVERAGE) sections.push({ id: "styles", take: take(lines, "styles"), ...f.styles });
+    if (f.days && (f.days.first || f.days.discovery || f.days.loop)) {
+      const art = new Map(withArtwork(db, [f.days.first?.song, f.days.loop?.song].filter((x) => x !== undefined)).map((x) => [x.songKey, x.albumArtUrl]));
+      const withArt = <T extends { songKey: string }>(song: T) => ({ ...song, albumArtUrl: art.get(song.songKey) ?? null });
+      sections.push({
+        id: "days",
+        take: take(lines, "days"),
+        first: f.days.first ? { day: f.days.first.day, song: withArt(f.days.first.song) } : null,
+        discovery: f.days.discovery,
+        loop: f.days.loop ? { ...f.days.loop, song: withArt(f.days.loop.song) } : null,
+      });
+    }
     const songs = definingSongs(db, d.kind, { from: f.period.from, to: f.period.to });
     if (songs.length) sections.push({ id: "songs", take: take(lines, "songs"), songs: songs.map(({ album: _album, ...s }) => s) });
     const moved = (s: Share[]) => s.filter((x) => x.before !== null && Math.abs(x.share - x.before) >= TASTE_MOVE).slice(0, 4);
@@ -166,10 +238,10 @@ function pageFromFacts(db: Db, d: Stored, f: RecapFacts, label: string): Pick<Re
   const headline = lines?.headline?.trim();
   return {
     sections,
-    headline: headline || factsHeadline(f.artists[0]?.artist ?? null, f.totals.hours),
+    headline: headline || factsHeadline(f.artists[0] ?? null, f.totals.hours),
     headlineBy: headline ? "claude" : "facts",
     compare: f.baseline ? { label: baselineLabel(d.kind, d.periodKey, f.baseline, f.period.inProgress), from: f.baseline.from, to: f.baseline.to, scaled: false } : null,
-    note: noteFor(f, label),
+    note: thin !== null ? `${Number(d.periodKey) - 1} has only ${fmtHoursPhrase(thin)} of music, too little to compare with.` : noteFor(f, label),
     quiet,
   };
 }
@@ -217,7 +289,7 @@ function pageFromLegacy(db: Db, d: Stored, f: LegacyFacts): Pick<RecapPage, "sec
   const first = d.text.split(/\n+/).map((l) => l.trim()).find(Boolean);
   return {
     sections,
-    headline: first ? humanDatesIn(first) : factsHeadline(artists[0]?.artist ?? null, t?.hours ?? 0),
+    headline: first ? humanDatesIn(first) : factsHeadline(artists[0] ?? null, t?.hours ?? 0),
     headlineBy: first ? "text" : "facts",
     compare: f.baseline ? { label: d.kind === "weekly" ? "a typical week before it" : "a typical month before it", from: f.baseline.from, to: f.baseline.to, scaled: true } : null,
     note: null,

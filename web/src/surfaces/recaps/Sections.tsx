@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from "react";
-import type { RecapMilestone, RecapPage, RecapRecord, RecapSection, RecapShare } from "../../api/types";
-import { artistPath, songPath } from "../../app/paths";
-import { ArtChip, InlineChange, InlineColumns, InlineFact, InlinePair, InlineShare } from "../../charts/Inline";
+import type { RecapAlbum, RecapMilestone, RecapPage, RecapRecord, RecapSection, RecapShare } from "../../api/types";
+import { albumPath, artistPath, songPath } from "../../app/paths";
+import { DitherBars } from "../../charts/Dither";
+import { ArtChip, FactRow, InlineChange, InlineColumns, InlinePair, InlineShare } from "../../charts/Inline";
 import { fmtDayShort, fmtHour, fmtHours, fmtInt, fmtMonthLong, fmtMonthShort, hoursParts, WEEKDAYS } from "../../lib/format";
+import { styleLabel, tagLabel } from "../../lib/tags";
 import { AppLink } from "../../ui/AppLink";
+import { BestTile } from "../../ui/BestTile";
 import { Button } from "../../ui/Button";
 import { cx } from "../../ui/cx";
 import { Section } from "../../ui/Page";
@@ -20,7 +23,6 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 const weekday = (day: string) => WEEKDAYS[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]!;
 const dayLong = (day: string) => `${weekday(day)} ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`))}`;
-const tagName = (tag: string) => tag.charAt(0).toUpperCase() + tag.slice(1).replace(/-/g, " ");
 const gap = (days: number) => (days >= 60 ? `${Math.round(days / 30.4)} months` : plural(days, "day", "days"));
 
 /** A short list that shows its first few and opens the rest on a tap. */
@@ -70,15 +72,47 @@ function SubHeading({ children }: { children: ReactNode }) {
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+/** "59,940 minutes, or 42 days": the hours said the long way, the way they add up. */
+function minutesAndDays(h: number): string {
+  const minutes = `${fmtInt(Math.round(h * 60))} minutes`;
+  return h >= 24 ? `${minutes}, or ${plural(Math.round(h / 24), "day", "days")}` : minutes;
+}
+
+/** Each day of a week or month, each week of a year. */
+function PeriodBars({ daily, page }: { daily: number[]; page: RecapPage }) {
+  const step = page.kind === "yearly" ? 7 : 1;
+  const rows = Array.from({ length: Math.ceil(daily.length / step) }, (_, i) => {
+    const day = addDays(page.span.from, i * step);
+    const hours = daily.slice(i * step, (i + 1) * step).reduce((a, b) => a + b, 0);
+    return { day, hours, tip: step === 7 ? `Week from ${fmtDayShort(day)}` : dayLong(day) };
+  });
+  const xFormat = (day: string) => (page.kind === "weekly" ? weekday(day).slice(0, 3) : page.kind === "yearly" ? fmtMonthShort(day.slice(0, 7)) : String(Number(day.slice(8))));
+  return (
+    <DitherBars
+      label={`Listening each ${step === 7 ? "week" : "day"}, ${fmtDayShort(page.span.from)} to ${fmtDayShort(page.span.to)}`}
+      rows={rows}
+      xKey="day"
+      valueKey="hours"
+      valueLabel="Hours"
+      xFormat={xFormat}
+      tipLabel="tip"
+      format={fmtHours}
+      height={160}
+    />
+  );
+}
+
 function Listening({ s, page }: { s: Of<"listening">; page: RecapPage }) {
   const figure = hoursParts(s.hours);
-  const busiest = s.daily ? s.daily.indexOf(Math.max(...s.daily)) : -1;
   return (
     <Section title="Listening">
       <Take text={s.take} />
-      <p className="flex items-baseline gap-1.5">
-        <span className="font-display text-figure text-primary tabular">{figure.value}</span>
-        <span className="text-secondary">{figure.unit}</span>
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="flex items-baseline gap-1.5">
+          <span className="font-display text-figure text-primary tabular">{figure.value}</span>
+          <span className="text-secondary">{figure.unit}</span>
+        </span>
+        {s.hours >= 1 && <span className="text-secondary tabular">{minutesAndDays(s.hours)}</span>}
       </p>
       {page.compare && s.before !== null && (
         <Line>
@@ -92,19 +126,7 @@ function Listening({ s, page }: { s: Of<"listening">; page: RecapPage }) {
       <p className="text-secondary">
         {plural(s.listens, "listen", "listens")}, {plural(s.artists, "artist", "artists")}, {plural(s.songs, "song", "songs")}
       </p>
-      {s.daily && s.daily.length > 1 && busiest >= 0 && (
-        <Line className="text-secondary">
-          <InlineColumns
-            values={s.daily}
-            mark={busiest}
-            bars={page.kind === "yearly" ? 53 : 31}
-            label={`Listening each ${page.kind === "yearly" ? "week" : "day"} from ${fmtDayShort(page.span.from)} to ${fmtDayShort(page.span.to)}; the most on ${fmtDayShort(addDays(page.span.from, busiest))}`}
-          />
-          <span className="text-caption">
-            {page.kind === "yearly" ? "Each week" : "Each day"}, {fmtDayShort(page.span.from)} to {fmtDayShort(page.span.to)}
-          </span>
-        </Line>
-      )}
+      {s.daily && s.daily.length > 1 && <PeriodBars daily={s.daily} page={page} />}
     </Section>
   );
 }
@@ -123,8 +145,8 @@ function YearShares({ title, rows, before }: { title: string; rows: Of<"years">[
       <ul className="flex flex-col gap-1.5">
         {rows.map((r) => (
           <li key={r.value} className="grid grid-cols-[minmax(0,1fr)_4rem_auto] items-center gap-x-3">
-            <span className="line-clamp-1 [overflow-wrap:anywhere]">{tagName(r.value)}</span>
-            <InlineShare share={r.b} before={r.a} label={`${tagName(r.value)}: ${pct(r.b)} of tagged listening, from ${pct(r.a)} in ${before}`} />
+            <span className="line-clamp-1 [overflow-wrap:anywhere]">{tagLabel(r.value)}</span>
+            <InlineShare share={r.b} before={r.a} label={`${tagLabel(r.value)}: ${pct(r.b)} of tagged listening, from ${pct(r.a)} in ${before}`} />
             <span className="text-secondary tabular">
               {pct(r.b)} <span className="text-tertiary">from {pct(r.a)}</span>
             </span>
@@ -185,16 +207,23 @@ function Years({ s, page }: { s: Of<"years">; page: RecapPage }) {
 function Months({ s }: { s: Of<"months"> }) {
   const max = Math.max(...s.months.map((m) => m.hours)) || 1;
   return (
-    <Section title="Month by month">
+    <Section title="Month by month" description="Most played artist and song">
       <Take text={s.take} />
       <ol className="flex flex-col">
         {s.months.map((m) => (
-          <li key={m.month} className="grid min-h-(--row-h-compact) grid-cols-[2.5rem_4rem_3.5rem_minmax(0,1fr)] items-center gap-x-3 py-1 md:grid-cols-[2.5rem_4rem_3.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <li key={m.month} className="grid min-h-(--row-h) grid-cols-[2.5rem_4rem_3.5rem_minmax(0,1fr)] items-center gap-x-3 py-1">
             <span className="text-secondary">{fmtMonthShort(m.month)}</span>
             <InlineShare share={m.hours / max} label={`${hours(m.hours)} in ${fmtMonthShort(m.month)}`} />
             <span className="text-right text-secondary tabular">{shortHours(m.hours)}</span>
-            {m.artist ? <ArtistLink name={m.artist} imageUrl={m.imageUrl} /> : <span />}
-            <span className="hidden min-w-0 truncate text-secondary md:block">{m.song ? `${m.song.name}` : ""}</span>
+            <span className="flex min-w-0 flex-col">
+              {m.artist && <ArtistLink name={m.artist} imageUrl={m.imageUrl} />}
+              {m.song && (
+                <span className="truncate pl-6.5 text-body-sm text-secondary" title={`${m.song.name}, ${m.song.artist}`}>
+                  {m.song.name}
+                  {m.song.artist !== m.artist && <span className="text-tertiary">, {m.song.artist}</span>}
+                </span>
+              )}
+            </span>
           </li>
         ))}
       </ol>
@@ -204,11 +233,11 @@ function Months({ s }: { s: Of<"months"> }) {
 
 function Mover({ m }: { m: { artist: string; imageUrl: string | null; hours: number; before: number } }) {
   return (
-    <li className="flex min-w-0 items-center gap-2">
+    <li className="grid min-h-(--row-h-compact) grid-cols-[minmax(0,1fr)_3rem_7.5rem] items-center gap-x-3">
       <ArtistLink name={m.artist} imageUrl={m.imageUrl} />
       <InlinePair now={m.hours} before={m.before} label={`${m.artist}: ${hours(m.hours)}, from ${hours(m.before)}`} />
-      <span className="shrink-0 text-secondary tabular">
-        {shortHours(m.before)} to {shortHours(m.hours)}
+      <span className="text-right whitespace-nowrap text-secondary tabular">
+        <span className="text-primary">{shortHours(m.hours)}</span> from {shortHours(m.before)}
       </span>
     </li>
   );
@@ -236,7 +265,7 @@ function Artists({ s, page }: { s: Of<"artists">; page: RecapPage }) {
           {s.up.length > 0 && (
             <div className="flex min-w-0 flex-col gap-2">
               <SubHeading>More than {page.compare.label}</SubHeading>
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col">
                 {s.up.map((m) => (
                   <Mover key={m.artist} m={m} />
                 ))}
@@ -246,7 +275,7 @@ function Artists({ s, page }: { s: Of<"artists">; page: RecapPage }) {
           {s.down.length > 0 && (
             <div className="flex min-w-0 flex-col gap-2">
               <SubHeading>Less than {page.compare.label}</SubHeading>
-              <ul className="flex flex-col gap-2">
+              <ul className="flex flex-col">
                 {s.down.map((m) => (
                   <Mover key={m.artist} m={m} />
                 ))}
@@ -272,7 +301,12 @@ export function Songs({ s, title, actions }: { s: Of<"songs">; title: string; ac
             key={t.songKey}
             rank={i + 1}
             song={{ songKey: t.songKey, uri: t.uri ?? "", name: t.name, artist: t.artist, album: null, albumArtUrl: t.albumArtUrl, hours: t.hours, plays: t.listens, listens: t.listens, skips: 0, skipRate: null, earlySkips: 0, firstPlayed: null, lastPlayed: null }}
-            value={plural(t.listens, "play", "plays")}
+            value={
+              <>
+                {fmtInt(t.listens)}
+                <span className="max-sm:hidden"> {t.listens === 1 ? "listen" : "listens"}</span>
+              </>
+            }
           />
         ))}
       </RowList>
@@ -289,8 +323,8 @@ function ShareRows({ title, rows, compare }: { title: string; rows: RecapShare[]
       <ul className="flex flex-col gap-1.5">
         {rows.map((r) => (
           <li key={r.value} className="grid grid-cols-[minmax(0,1fr)_4rem_auto] items-center gap-x-3">
-            <span className="line-clamp-1 [overflow-wrap:anywhere]">{tagName(r.value)}</span>
-            <InlineShare share={r.share} before={r.before} label={`${tagName(r.value)}: ${pct(r.share)} of tagged listening, from ${pct(r.before ?? 0)} in ${compare}`} />
+            <span className="line-clamp-1 [overflow-wrap:anywhere]">{tagLabel(r.value)}</span>
+            <InlineShare share={r.share} before={r.before} label={`${tagLabel(r.value)}: ${pct(r.share)} of tagged listening, from ${pct(r.before ?? 0)} in ${compare}`} />
             <span className="text-secondary tabular">
               {pct(r.share)} <span className="text-tertiary">from {pct(r.before ?? 0)}</span>
             </span>
@@ -320,9 +354,7 @@ function Finds({ s, page }: { s: Of<"finds">; page: RecapPage }) {
     <Section title="New to you">
       <Take text={s.take} />
       {s.newShare !== null && s.newShare !== undefined && (
-        <InlineFact label="On new songs" figure={pct(s.newShare)} mark={<InlineShare share={s.newShare} label={`${pct(s.newShare)} of the time on songs new to you`} />}>
-          of the time
-        </InlineFact>
+        <FactRow label="Time on new songs" figure={pct(s.newShare)} mark={<InlineShare share={s.newShare} label={`${pct(s.newShare)} of the time on songs new to you`} />} />
       )}
       {s.songs.count > 0 && (
         <div className="flex flex-col gap-2">
@@ -333,7 +365,7 @@ function Finds({ s, page }: { s: Of<"finds">; page: RecapPage }) {
             {s.songs.top.map((t) => (
               <li key={t.songKey} className="flex min-w-0 items-center justify-between gap-2">
                 <SongLink song={t} />
-                <span className="shrink-0 text-secondary tabular">{plural(t.listens, "play", "plays")}</span>
+                <span className="shrink-0 text-secondary tabular">{plural(t.listens, "listen", "listens")}</span>
               </li>
             ))}
           </ul>
@@ -382,19 +414,18 @@ function Comebacks({ s }: { s: Of<"comebacks"> }) {
 function RecordItem({ r }: { r: RecapRecord }) {
   switch (r.record) {
     case "day":
-      return <InlineFact label="Biggest day yet" figure={shortHours(r.hours)}>{dayLong(r.day)}</InlineFact>;
+      return <FactRow label="Biggest day yet" figure={shortHours(r.hours)}><span className="text-secondary">{dayLong(r.day)}</span></FactRow>;
     case "session":
-      return <InlineFact label="Longest session yet" figure={hours(r.minutes / 60)}>{dayLong(r.day)}</InlineFact>;
+      return <FactRow label="Longest session yet" figure={hours(r.minutes / 60)}><span className="text-secondary">{dayLong(r.day)}</span></FactRow>;
     case "week":
-      return <InlineFact label="Biggest week yet" figure={shortHours(r.hours)}>from {fmtDayShort(r.week)}</InlineFact>;
+      return <FactRow label="Biggest week yet" figure={shortHours(r.hours)}><span className="text-secondary">from {fmtDayShort(r.week)}</span></FactRow>;
     case "month":
-      return <InlineFact label="Biggest month yet" figure={shortHours(r.hours)}>{fmtMonthLong(r.month)}</InlineFact>;
+      return <FactRow label="Biggest month yet" figure={shortHours(r.hours)}><span className="text-secondary">{fmtMonthLong(r.month)}</span></FactRow>;
     case "songDay":
       return (
-        <div className="flex flex-col gap-1">
-          <InlineFact label="One song, most in a day" figure={plural(r.listens, "play", "plays")}>{dayLong(r.day)}</InlineFact>
-          <SongLink song={r.song} />
-        </div>
+        <FactRow label="One song, most in a day" figure={plural(r.listens, "listen", "listens")}>
+          <SongLink song={r.song} /> <span className="text-secondary">{dayLong(r.day)}</span>
+        </FactRow>
       );
   }
 }
@@ -412,7 +443,7 @@ function MilestoneItem({ m }: { m: RecapMilestone }) {
     <li className="flex min-w-0 flex-col gap-0.5">
       {m.kind === "song" ? <SongLink song={m.song} /> : <ArtistLink name={m.artist} imageUrl={m.imageUrl} />}
       <span className="flex justify-between gap-3 text-secondary">
-        <span>passed {m.kind === "song" ? plural(m.threshold, "play", "plays") : plural(m.threshold, "hour", "hours")}</span>
+        <span>passed {m.kind === "song" ? plural(m.threshold, "listen", "listens") : plural(m.threshold, "hour", "hours")}</span>
         {when}
       </span>
     </li>
@@ -455,7 +486,7 @@ function Rhythm({ s, page }: { s: Of<"rhythm">; page: RecapPage }) {
   return (
     <Section title="When">
       <Take text={s.take} />
-      <InlineFact
+      <FactRow
         label="Busiest day"
         figure={shortHours(s.day.hours)}
         mark={
@@ -465,21 +496,160 @@ function Rhythm({ s, page }: { s: Of<"rhythm">; page: RecapPage }) {
           )
         }
       >
-        {dayLong(s.day.day)}
-      </InlineFact>
+        <span className="text-secondary">{dayLong(s.day.day)}</span>
+      </FactRow>
       {s.hour && (
-        <InlineFact
+        <FactRow
           label="Busiest hour"
           figure={shortHours(s.hour.hours)}
           mark={s.byHour && <InlineColumns values={s.byHour} mark={s.hour.hour} bars={24} label={`Listening by hour of the day; the most from ${fmtHour(s.hour.hour)}`} />}
         >
-          {fmtHour(s.hour.hour)} to {fmtHour((s.hour.hour + 1) % 24)}
-        </InlineFact>
+          <span className="text-secondary">
+            {fmtHour(s.hour.hour)} to {fmtHour((s.hour.hour + 1) % 24)}
+          </span>
+        </FactRow>
       )}
       {s.streak && s.streak.days >= STREAK_SHOWN_FROM && (
-        <InlineFact label="Longest run" figure={plural(s.streak.days, "day", "days")}>
-          in a row, {fmtDayShort(s.streak.from)} to {fmtDayShort(s.streak.to)}
-        </InlineFact>
+        <FactRow label="Longest run" figure={plural(s.streak.days, "day", "days")}>
+          <span className="text-secondary">
+            in a row, {fmtDayShort(s.streak.from)} to {fmtDayShort(s.streak.to)}
+          </span>
+        </FactRow>
+      )}
+    </Section>
+  );
+}
+
+
+const NOUN: Record<RecapPage["kind"], string> = { weekly: "week", monthly: "month", yearly: "year" };
+
+/** The period's most played artist, song and album, as Home leads its week. */
+function Tops({ s, page }: { s: Of<"tops">; page: RecapPage }) {
+  if (!s.artist && !s.song && !s.album) return null;
+  const of = `of the ${NOUN[page.kind]}`;
+  return (
+    <Section title="Most played">
+      <Take text={s.take} />
+      <div className="grid gap-4 @min-[560px]/page:grid-cols-2 @min-[1000px]/page:grid-cols-3">
+        {s.artist && (
+          <BestTile to={artistPath(s.artist.artist)} label={`Artist ${of}`} name={s.artist.artist} detail={`${fmtHours(s.artist.hours)} · ${pct(s.artist.share)} of the ${NOUN[page.kind]}`} art={{ src: s.artist.imageUrl, kind: "artist" }} />
+        )}
+        {s.song && (
+          <BestTile to={songPath(s.song.songKey)} label={`Song ${of}`} name={s.song.name} detail={`${s.song.artist} · ${plural(s.song.listens, "listen", "listens")}`} art={{ src: s.song.albumArtUrl, kind: "song" }} />
+        )}
+        {s.album && <BestTile to={albumPath(s.album.artist, s.album.album)} label={`Album ${of}`} name={s.album.album} detail={`${s.album.artist} · ${fmtHours(s.album.hours)}`} art={{ src: s.album.albumArtUrl, kind: "album" }} />}
+      </div>
+    </Section>
+  );
+}
+
+function AlbumLink({ a }: { a: RecapAlbum }) {
+  return (
+    <AppLink to={albumPath(a.artist, a.album)} className="inline-flex min-h-7 min-w-0 items-center rounded-xs hover:underline hover:underline-offset-2" title={`${a.album}, ${a.artist}`}>
+      <ArtChip src={a.albumArtUrl} kind="album">
+        {a.album} <span className="text-secondary">{a.artist}</span>
+      </ArtChip>
+    </AppLink>
+  );
+}
+
+function Albums({ s }: { s: Of<"albums"> }) {
+  return (
+    <Section title="Albums">
+      <Take text={s.take} />
+      <ol className="flex flex-col">
+        {s.albums.map((a, i) => (
+          <li key={`${a.artist}|${a.album}`} className="grid min-h-(--row-h-compact) grid-cols-[1.25rem_minmax(0,1fr)_auto_3.5rem] items-center gap-x-3 py-1">
+            <span className="text-right text-caption text-tertiary tabular">{i + 1}</span>
+            <AlbumLink a={a} />
+            <span className="text-secondary tabular whitespace-nowrap">{plural(a.songs, "song", "songs")}</span>
+            <span className="text-right text-secondary tabular">{shortHours(a.hours)}</span>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
+}
+
+function Styles({ s }: { s: Of<"styles"> }) {
+  const top = s.top[0]?.share || 1;
+  return (
+    <Section title="Styles" description={`${plural(s.count, "style", "styles")} in all`}>
+      <Take text={s.take} />
+      <ul className="flex flex-col gap-1.5">
+        {s.top.map((t) => (
+          <li key={t.value} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-x-3">
+            <span className="line-clamp-1 [overflow-wrap:anywhere]">{styleLabel(t.value)}</span>
+            <InlineShare share={t.share / top} label={`${styleLabel(t.value)}: ${pct(t.share)} of tagged listening`} />
+            <span className="text-right text-secondary tabular">{pct(t.share)}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+/** Below this place a rank is shown faint: the artist was there, not near the top. */
+const RACE_NEAR = 10;
+
+/** The year's top artists and their place in each month: who led when. */
+function Race({ s }: { s: Of<"race"> }) {
+  const cols = `minmax(0,9rem) repeat(${s.months.length}, minmax(1.25rem, 1fr))`;
+  return (
+    <Section title="Top artists, month by month" description="Their place among every artist that month">
+      <Take text={s.take} />
+      <div role="table" aria-label="Each top artist's place by month" className="flex flex-col gap-[2px]">
+        <div role="row" className="grid gap-[2px] text-caption text-tertiary" style={{ gridTemplateColumns: cols }}>
+          <span role="columnheader" />
+          {s.months.map((m) => (
+            <span role="columnheader" key={m} className="text-center" aria-label={fmtMonthLong(m)}>
+              {fmtMonthShort(m).slice(0, 1)}
+            </span>
+          ))}
+        </div>
+        {s.artists.map((a) => (
+          <div role="row" key={a.artist} className="grid min-h-8 items-center gap-[2px]" style={{ gridTemplateColumns: cols }}>
+            <span role="rowheader" className="min-w-0 pr-2">
+              <ArtistLink name={a.artist} imageUrl={a.imageUrl} />
+            </span>
+            {a.ranks.map((rank, i) => (
+              <span
+                role="cell"
+                key={s.months[i]}
+                aria-label={rank === null ? `No plays in ${fmtMonthLong(s.months[i]!)}` : `Number ${rank} in ${fmtMonthLong(s.months[i]!)}`}
+                className={cx(
+                  "flex h-7 items-center justify-center rounded-[2px] text-caption tabular",
+                  rank === 1 ? "bg-accent font-medium text-on-accent" : rank !== null && rank <= RACE_NEAR ? "bg-chart-empty text-primary" : "bg-chart-empty text-tertiary",
+                )}
+              >
+                {rank === null ? "" : rank > 99 ? "99+" : rank}
+              </span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function Days({ s }: { s: Of<"days"> }) {
+  return (
+    <Section title="Days">
+      <Take text={s.take} />
+      {s.first && (
+        <FactRow label="First song" figure={fmtDayShort(s.first.day)}>
+          <SongLink song={s.first.song} />
+        </FactRow>
+      )}
+      {s.discovery && (
+        <FactRow label="Most new songs" figure={plural(s.discovery.songs, "song", "songs")}>
+          <span className="text-secondary">{dayLong(s.discovery.day)}</span>
+        </FactRow>
+      )}
+      {s.loop && (
+        <FactRow label="One song on repeat" figure={plural(s.loop.listens, "listen", "listens")}>
+          <SongLink song={s.loop.song} /> <span className="text-secondary">{dayLong(s.loop.day)}</span>
+        </FactRow>
       )}
     </Section>
   );
@@ -492,7 +662,7 @@ const SONGS_TITLE: Record<RecapPage["kind"], (label: string) => string> = {
 };
 
 /** Sections that answer how much and what: they read down the main column. The rest are side lists. */
-const MAIN: RecapSection["id"][] = ["listening", "years", "months", "artists", "songs"];
+const MAIN: RecapSection["id"][] = ["listening", "tops", "years", "months", "race", "artists", "albums", "songs"];
 
 function SectionView({ s, page, songsActions }: { s: RecapSection; page: RecapPage; songsActions?: ReactNode }) {
   switch (s.id) {
@@ -516,6 +686,16 @@ function SectionView({ s, page, songsActions }: { s: RecapSection; page: RecapPa
       return <Records s={s} />;
     case "rhythm":
       return <Rhythm s={s} page={page} />;
+    case "tops":
+      return <Tops s={s} page={page} />;
+    case "albums":
+      return <Albums s={s} />;
+    case "styles":
+      return <Styles s={s} />;
+    case "race":
+      return <Race s={s} />;
+    case "days":
+      return <Days s={s} />;
   }
 }
 

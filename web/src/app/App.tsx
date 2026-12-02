@@ -28,6 +28,7 @@ const Settings = lazy(() => import("../surfaces/Settings").then((m) => ({ defaul
 const Recaps = lazy(() => import("../surfaces/Recaps").then((m) => ({ default: m.Recaps })));
 const RecapById = lazy(() => import("../surfaces/Recaps").then((m) => ({ default: m.RecapById })));
 const RecapKindLatest = lazy(() => import("../surfaces/Recaps").then((m) => ({ default: m.RecapKindLatest })));
+const RecapStory = lazy(() => import("../surfaces/recaps/Story").then((m) => ({ default: m.RecapStory })));
 const RecapPeriodPage = lazy(() => import("../surfaces/Recaps").then((m) => ({ default: m.RecapPeriodPage })));
 const LibraryOverview = lazy(() => import("../surfaces/library/Overview").then((m) => ({ default: m.LibraryOverview })));
 const LibrarySongs = lazy(() => import("../surfaces/library/Songs").then((m) => ({ default: m.LibrarySongs })));
@@ -110,6 +111,7 @@ export function App() {
           <Route path="/chat/:id?">{(p) => <ChatPage id={p.id} />}</Route>
           <Route path="/ask/:id?">{() => <Redirect to={LEGACY_CHAT} replace />}</Route>
 
+          <Route path="/recaps/year/:key/story">{(p) => <RecapStory key={p.key} periodKey={p.key} />}</Route>
           <Route path="/recaps/:slug/:key">{(p) => <RecapPeriodPage slug={p.slug} periodKey={p.key} />}</Route>
           <Route path="/recaps/:id">{(p) => (/^\d+$/.test(p.id) ? <RecapById key={p.id} id={Number(p.id)} /> : <RecapKindLatest key={p.id} slug={p.id} />)}</Route>
           <Route path="/recaps" component={Recaps} />

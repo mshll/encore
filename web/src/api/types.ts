@@ -270,7 +270,25 @@ export type RecapSection =
       genres: { value: string; a: number; b: number }[];
       moods: { value: string; a: number; b: number }[];
     }
-  | { id: "rhythm"; take: string | null; day: { day: string; hours: number }; hour: { hour: number; hours: number } | null; byHour: number[] | null; streak: { days: number; from: string; to: string } | null };
+  | { id: "rhythm"; take: string | null; day: { day: string; hours: number }; hour: { hour: number; hours: number } | null; byHour: number[] | null; streak: { days: number; from: string; to: string } | null }
+  | {
+      id: "tops";
+      take: string | null;
+      artist: { artist: string; imageUrl: string | null; hours: number; share: number; listens: number } | null;
+      song: (RecapSong & { hours: number }) | null;
+      album: RecapAlbum | null;
+    }
+  | { id: "albums"; take: string | null; albums: RecapAlbum[] }
+  | { id: "styles"; take: string | null; count: number; coverage: number; top: { value: string; share: number }[] }
+  | { id: "race"; take: string | null; months: string[]; artists: { artist: string; imageUrl: string | null; ranks: (number | null)[] }[] }
+  | {
+      id: "days";
+      take: string | null;
+      first: { day: string; song: RecapMilestoneSong } | null;
+      discovery: { day: string; songs: number } | null;
+      loop: { day: string; listens: number; song: RecapMilestoneSong } | null;
+    };
+export type RecapAlbum = { album: string; artist: string; albumArtUrl: string | null; hours: number; songs: number; listens: number };
 export type RecapYearSide = { year: number; hours: number; plays: number; artists: number; newArtists: number; newSongs: number };
 type RecapMilestoneSong = { songKey: string; uri: string; name: string; artist: string; albumArtUrl: string | null };
 export type RecapRecord =
@@ -293,7 +311,8 @@ export type TimelineRow = {
   inProgress: boolean;
   hours: number;
   before: number | null;
-  recap: { id: number; headline: string | null; topArtist: string | null; stale: boolean } | null;
+  topArtist: string | null;
+  recap: { id: number; headline: string | null; stale: boolean } | null;
 };
 export type RecapTimeline = {
   historyStart: string | null;

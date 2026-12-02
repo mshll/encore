@@ -1076,6 +1076,22 @@ function bendRecapPage(page: Json, state: string): Json {
     }
     if (s.id === "taste") return { ...s, genres: (s.genres as Json[]).map((g, i) => (i === 0 ? { ...g, value: "traditional vietnamese ca trù with chamber orchestra" } : g)) };
     if (s.id === "years") return { ...s, artists: (s.artists as Json[]).map((a, i) => ({ ...a, artist: name(i), imageUrl: art(i) })) };
+    if (s.id === "tops")
+      return {
+        ...s,
+        artist: s.artist ? { ...(s.artist as Json), artist: LONG_ARTIST, imageUrl: BROKEN_ART } : null,
+        song: s.song ? { ...(s.song as Json), name: LONG_SONG, artist: name(1), albumArtUrl: null } : null,
+        album: s.album ? { ...(s.album as Json), album: LONG_ALBUM, artist: name(2), albumArtUrl: BROKEN_ART } : null,
+      };
+    if (s.id === "albums") return { ...s, albums: (s.albums as Json[]).map((a, i) => ({ ...a, album: i === 0 ? LONG_ALBUM : a.album, artist: name(i), albumArtUrl: art(i) })) };
+    if (s.id === "styles") return { ...s, count: 12345, top: (s.top as Json[]).map((t, i) => (i === 0 ? { ...t, value: "traditional vietnamese ca trù with chamber orchestra" } : t)) };
+    if (s.id === "race") return { ...s, artists: (s.artists as Json[]).map((a, i) => ({ ...a, artist: name(i), imageUrl: art(i), ranks: (a.ranks as (number | null)[]).map((r, j) => (j % 4 === 3 ? null : r === null ? 999 : r)) })) };
+    if (s.id === "days")
+      return {
+        ...s,
+        first: s.first ? { ...(s.first as Json), song: { ...((s.first as Json).song as Json), name: LONG_SONG, artist: name(3) } } : null,
+        loop: s.loop ? { ...(s.loop as Json), listens: 1234, song: { ...((s.loop as Json).song as Json), name: LONG_SONG, artist: name(4) } } : null,
+      };
     if (s.id === "records")
       return { ...s, milestones: (s.milestones as Json[]).map((m, i) => (m.kind === "song" ? { ...m, song: { ...(m.song as Json), name: LONG_SONG, artist: name(i) } } : m.kind === "artist" ? { ...m, artist: name(i) } : m)) };
     return s;

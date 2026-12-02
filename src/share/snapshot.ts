@@ -61,7 +61,13 @@ export type SnapshotSection =
       genres: { value: string; a: number; b: number }[];
       moods: { value: string; a: number; b: number }[];
     }
-  | { id: "rhythm"; take: string | null; day: { day: string; hours: number }; hour: { hour: number; hours: number } | null; byHour: number[] | null; streak?: { days: number; from: string; to: string } | null };
+  | { id: "rhythm"; take: string | null; day: { day: string; hours: number }; hour: { hour: number; hours: number } | null; byHour: number[] | null; streak?: { days: number; from: string; to: string } | null }
+  | { id: "tops"; take: string | null; artist: { artist: string; imageUrl: string | null; hours: number } | null; song: (NamedSong & { listens: number }) | null; album: Album | null }
+  | { id: "albums"; take: string | null; albums: Album[] }
+  | { id: "styles"; take: string | null; count: number; top: { value: string; share: number }[] }
+  | { id: "race"; take: string | null; months: string[]; artists: { artist: string; imageUrl: string | null; ranks: (number | null)[] }[] }
+  | { id: "days"; take: string | null; first: { day: string; song: NamedSong } | null; discovery: { day: string; songs: number } | null; loop: { day: string; listens: number; song: NamedSong } | null };
+type Album = { album: string; artist: string; albumArtUrl: string | null; hours: number; songs: number };
 
 const song = (s: { uri: string | null; name: string; artist: string; albumArtUrl: string | null; listens: number }): Song => ({
   uri: s.uri,
@@ -102,8 +108,32 @@ function milestone(m: RecapMilestone): SnapshotMilestone {
   }
 }
 
+const album = (a: Album): Album => ({ album: a.album, artist: a.artist, albumArtUrl: a.albumArtUrl, hours: a.hours, songs: a.songs });
+
 function section(s: RecapSection): SnapshotSection {
   switch (s.id) {
+    case "tops":
+      return {
+        id: s.id,
+        take: s.take,
+        artist: s.artist ? { artist: s.artist.artist, imageUrl: s.artist.imageUrl, hours: s.artist.hours } : null,
+        song: s.song ? { ...named(s.song), listens: s.song.listens } : null,
+        album: s.album ? album(s.album) : null,
+      };
+    case "albums":
+      return { id: s.id, take: s.take, albums: s.albums.map(album) };
+    case "styles":
+      return { id: s.id, take: s.take, count: s.count, top: s.top.map((t) => ({ value: t.value, share: t.share })) };
+    case "race":
+      return { id: s.id, take: s.take, months: s.months, artists: s.artists.map((a) => ({ artist: a.artist, imageUrl: a.imageUrl, ranks: a.ranks })) };
+    case "days":
+      return {
+        id: s.id,
+        take: s.take,
+        first: s.first ? { day: s.first.day, song: named(s.first.song) } : null,
+        discovery: s.discovery ? { day: s.discovery.day, songs: s.discovery.songs } : null,
+        loop: s.loop ? { day: s.loop.day, listens: s.loop.listens, song: named(s.loop.song) } : null,
+      };
     case "listening":
       return { id: s.id, take: s.take, hours: s.hours, before: s.before, listens: s.listens, artists: s.artists, songs: s.songs, daily: s.daily };
     case "months":

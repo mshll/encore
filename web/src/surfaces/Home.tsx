@@ -31,7 +31,8 @@ import { periodFor, useRange, type Range } from "../lib/range";
 import { fillPeriods } from "../lib/series";
 import { useDesktop } from "../lib/useMedia";
 import { AppLink } from "../ui/AppLink";
-import { Artwork, type ArtKind } from "../ui/Artwork";
+import { Artwork } from "../ui/Artwork";
+import { BestTile } from "../ui/BestTile";
 import { buttonClass } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { CaretRightIcon, WaveformIcon } from "../ui/icons";
@@ -49,19 +50,6 @@ const weekdayShort = (day: string) => WEEKDAYS_SHORT[(new Date(`${day}T00:00:00Z
 const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 
 /** The week's best artist or song: art, what it is, the name, its hours. The lead of This week. */
-function BestTile({ to, label, name, detail, art }: { to: string; label: string; name: string; detail: string; art: { src: string | null; kind: ArtKind } }) {
-  return (
-    <AppLink to={to} className="-m-2 flex min-w-0 items-center gap-3 rounded-lg p-2 transition-colors duration-150 hover:bg-fill">
-      <Artwork src={art.src} kind={art.kind} box={64} className="phone:size-14" />
-      <span className="flex min-w-0 flex-col">
-        <span className="text-caption text-secondary">{label}</span>
-        <span className="line-clamp-2 font-medium text-primary [overflow-wrap:anywhere]">{name}</span>
-        <span className="truncate text-caption text-secondary tabular">{detail}</span>
-      </span>
-    </AppLink>
-  );
-}
-
 function WeekBest({ week }: { week: WeekSoFar }) {
   const { topArtist: artist, topTrack: song } = week;
   if (!artist && !song) return null;
@@ -504,16 +492,26 @@ function MadeForYou() {
   );
 }
 
-/** One line on the week so far that opens its recap period, read live from the week's figures. */
-function WeekRecapLink() {
-  const week = useWeek().data;
-  if (!week) return null;
-  const text = week.hours > 0 ? `This week so far: ${fmtHours(week.hours)}${week.topArtist ? `, mostly ${week.topArtist.artist}` : ""}` : "This week so far: nothing played yet";
+function RecapLink({ to, children }: { to: string; children: string }) {
   return (
-    <AppLink to={recapPath("weekly", week.to)} className="-mx-2 flex min-h-11 items-center gap-2 self-start max-w-[calc(100%+1rem)] rounded-md px-2 text-secondary transition-colors duration-150 hover:bg-fill hover:text-primary">
-      <span className="min-w-0 truncate">{text}</span>
+    <AppLink to={to} className="-mx-2 flex min-h-11 max-w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 text-secondary transition-colors duration-150 hover:bg-fill hover:text-primary">
+      <span className="min-w-0 truncate">{children}</span>
       <Icon icon={CaretRightIcon} size="sm" className="shrink-0 text-tertiary" />
     </AppLink>
+  );
+}
+
+/** The week so far, opening its recap period, read live from the week's figures; then the year so far as a story. */
+function RecapLinks() {
+  const week = useWeek().data;
+  if (!week) return null;
+  const text = week.hours > 0 ? `This week so far: ${fmtHours(week.hours)}${week.topArtist ? `, led by ${week.topArtist.artist}` : ""}` : "This week so far: nothing played yet";
+  const year = week.today.slice(0, 4);
+  return (
+    <div className="flex flex-col items-start md:flex-row md:gap-6">
+      <RecapLink to={recapPath("weekly", week.to)}>{text}</RecapLink>
+      <RecapLink to={`${recapPath("yearly", year)}/story`}>{`Play ${year} so far`}</RecapLink>
+    </div>
   );
 }
 
@@ -569,7 +567,7 @@ export function Home() {
           <ThisWeek />
           <OnRepeat />
           {desktop ? [listening, playlists] : [playlists, listening]}
-          <WeekRecapLink />
+          <RecapLinks />
         </>
       )}
     </Page>

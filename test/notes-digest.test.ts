@@ -5,8 +5,9 @@ import { digests, llmCalls } from "../src/db/schema";
 import { addAlias } from "../src/artists/aliases";
 import { recapFacts } from "../src/digest/facts";
 import { RECAP_SCHEMA } from "../src/digest/lines";
+import { factsHeadline } from "../src/digest/page";
 import { baselineSpan, coveredSpan, humanDatesIn, latestKey, periodLabel, periodSpan } from "../src/digest/periods";
-import { CODE_RENDERED, generateDigest, getDigest, isDigestDue, RecapPeriodError } from "../src/digest/service";
+import { CODE_RENDERED, generateDigest, getDigest, isDigestDue, recapPeriod, RecapPeriodError, storeFigures } from "../src/digest/service";
 import { recapTimeline } from "../src/digest/timeline";
 import { Llm } from "../src/llm/client";
 import { createAssistantJobs } from "../src/jobs/assistant";
@@ -124,9 +125,11 @@ describe("recaps", () => {
     expect(recap).toMatchObject({ created: true, periodKey: "2026-02", title: "Your month, February 2026", page: { headline: "A quieter month, still mostly Mac Miller", headlineBy: "claude", compare: { label: "January 2026" } } });
     expect(recap.page.sections.map((s) => [s.id, s.take])).toEqual([
       ["listening", "Much less than January."],
+      ["tops", null],
       ["artists", "One artist all month."],
       ["songs", null],
       ["taste", null],
+      ["days", null],
       ["rhythm", null],
     ]);
     expect(recap.text.split("\n").slice(0, 2)).toEqual(["A quieter month, still mostly Mac Miller", "Much less than January. 33 minutes of music, 54% less than January 2026 (1.2 hours), across 1 artist."]);
@@ -177,6 +180,35 @@ describe("recaps", () => {
 
     expect([first.to, first.inProgress, first.title]).toEqual(["2026-01-14", true, "Your year so far, 2026"]);
     expect([later.id, later.to, later.page.sections[0]]).toEqual([first.id, "2026-02-09", expect.objectContaining({ listens: 29 })]);
+  });
+
+  test("opening a period stores its figures, and a figures-only period still going is brought up to yesterday", async () => {
+    const { ctx, db, time } = featureCtx(null, [], {}, "2026-02-05T08:00:00Z");
+    seedLibrary(db);
+    seedFebruary(db);
+    storeFigures(db, "monthly", "2026-01", "2026-02-05", ctx.now());
+    storeFigures(db, "monthly", "2026-02", "2026-02-05", ctx.now());
+    const before = recapPeriod(db, "monthly", "2026-02", "2026-02-05").recap!;
+    time.set("2026-02-10T08:00:00Z");
+
+    storeFigures(db, "monthly", "2026-02", "2026-02-10", ctx.now());
+
+    const after = recapPeriod(db, "monthly", "2026-02", "2026-02-10").recap!;
+    expect([recapPeriod(db, "monthly", "2026-01", "2026-02-05").recap?.model, before.to, after.id, after.to, after.lines]).toEqual([CODE_RENDERED, "2026-02-04", before.id, "2026-02-09", null]);
+  });
+
+  test("stored figures leave a written recap alone, and the scheduled run still adds words to them", async () => {
+    const fake = scripted(lines("Mostly Mac Miller"));
+    const { ctx, db } = featureCtx(fake.transport, [], {}, "2026-03-02T08:00:00Z");
+    seedLibrary(db);
+    seedFebruary(db);
+    storeFigures(db, "monthly", "2026-02", "2026-03-02", ctx.now());
+
+    const due = isDigestDue(db, "monthly", TZ, { weekday: 5, hour: 9 }, Date.parse("2026-03-01T08:00:00Z"));
+    const worded = await generateDigest(ctx, "monthly", "2026-02");
+    storeFigures(db, "monthly", "2026-02", "2026-03-02", ctx.now());
+
+    expect([due, worded.page.headline, getDigest(db, worded.id).page.headline]).toEqual([true, "Mostly Mac Miller", "Mostly Mac Miller"]);
   });
 
   test("a recap stored before recaps were pages opens as a page, with its text kept and its dates made readable", () => {
@@ -280,7 +312,7 @@ describe("recap sections from the insights", () => {
   test("a year is compared with the year before, in place of the genre shift", async () => {
     const { ctx, db } = featureCtx(null, [], {}, "2026-03-02T08:00:00Z");
     seedLibrary(db);
-    seed(db, [], [play("2025-06-01T20:00:00Z", uri("s1"), 200_000), play("2025-06-02T20:00:00Z", uri("s1"), 200_000)]);
+    seed(db, [], [play("2025-01-04T20:00:00Z", uri("s1"), 1_200_000), play("2025-06-02T20:00:00Z", uri("s1"), 200_000)]);
 
     const recap = await generateDigest(ctx, "yearly", "2026");
 
@@ -288,16 +320,47 @@ describe("recap sections from the insights", () => {
     expect([years.a.year, years.b.year, years.artists[0]!.artist, sectionOf(recap, "taste")]).toEqual([2025, 2026, "Mac Miller", undefined]);
   });
 
+  test("a year is not compared with a year the history only partly covers", async () => {
+    const { ctx, db } = featureCtx(null, [], {}, "2026-03-02T08:00:00Z");
+    seedLibrary(db);
+    seed(db, [], [play("2025-12-01T20:00:00Z", uri("s1"), 200_000), play("2025-12-02T20:00:00Z", uri("s1"), 200_000)]);
+
+    const recap = await generateDigest(ctx, "yearly", "2026");
+
+    expect([sectionOf(recap, "years"), sectionOf(recap, "artists") !== undefined]).toEqual([undefined, true]);
+  });
+
+  test("a year is not compared with a year before that had under a quarter of its hours", async () => {
+    const { ctx, db } = featureCtx(null, [], {}, "2026-03-02T08:00:00Z");
+    seedLibrary(db);
+    seed(db, [], [play("2025-01-04T20:00:00Z", uri("s1"), 60_000)]);
+
+    const recap = await generateDigest(ctx, "yearly", "2026");
+
+    expect([sectionOf(recap, "years"), recap.page.compare, recap.page.note]).toEqual([undefined, null, "2025 has only 1 minute of music, too little to compare with."]);
+  });
+
   test("the year against the year before is kept with the recap, so later plays do not change it", async () => {
     const { ctx, db } = featureCtx(null, [], {}, "2026-03-02T08:00:00Z");
     seedLibrary(db);
-    seed(db, [], [play("2025-06-01T20:00:00Z", uri("s1"), 200_000)]);
+    seed(db, [], [play("2025-01-04T20:00:00Z", uri("s1"), 1_200_000)]);
     const recap = await generateDigest(ctx, "yearly", "2026");
     seed(db, [], [play("2025-06-03T20:00:00Z", uri("s1"), 200_000), play("2025-06-04T20:00:00Z", uri("s1"), 200_000)]);
 
     const years = sectionOf(getDigest(db, recap.id), "years") as { a: { plays: number } };
 
     expect(years.a.plays).toBe(1);
+  });
+});
+
+describe("figures headline", () => {
+  test("says most of it only when the top artist has over half the hours", () => {
+    expect([
+      factsHeadline({ artist: "Mac Miller", hours: 57 }, 999),
+      factsHeadline({ artist: "Mac Miller", hours: 6 }, 10),
+      factsHeadline(null, 2),
+      factsHeadline({ artist: "Mac Miller", hours: 0 }, 0),
+    ]).toEqual(["999 hours of music, led by Mac Miller", "10 hours of music, most of it Mac Miller", "2 hours of music", "No listening"]);
   });
 });
 
@@ -312,9 +375,9 @@ describe("recap timeline", () => {
 
     const year = t.years[0]!;
     expect(t.current.month).toMatchObject({ key: "2026-03", from: "2026-03-01", to: "2026-03-17", inProgress: true, hours: 0 });
-    expect(year.months.map((m) => [m.month.key, m.month.hours, m.month.before, m.month.recap?.headline ?? null, m.month.recap?.topArtist ?? null])).toEqual([
+    expect(year.months.map((m) => [m.month.key, m.month.hours, m.month.before, m.month.recap?.headline ?? null, m.month.topArtist])).toEqual([
       ["2026-02", h(2_000_000), h(4_350_000), null, "Mac Miller"],
-      ["2026-01", h(4_350_000), null, null, null],
+      ["2026-01", h(4_350_000), null, null, "Mac Miller"],
     ]);
     expect(year.months[0]!.weeks.map((w) => w.key)).toEqual(["2026-02-26", "2026-02-19", "2026-02-12", "2026-02-05"]);
   });

@@ -9,6 +9,7 @@ import { monthSequence } from "../lib/dates";
 import { fmtHour, fmtHours, fmtInt, fmtMonth, fmtMonthLong, fmtPct } from "../lib/format";
 import { leadInEnd } from "../lib/leadIn";
 import { useRange, type Range } from "../lib/range";
+import { tagLabel } from "../lib/tags";
 import { useDesktop } from "../lib/useMedia";
 import { cx } from "../ui/cx";
 import { WaveformIcon } from "../ui/icons";
@@ -24,9 +25,6 @@ type Kind = "genres" | "moods";
 
 const TAGS = 8;
 const ENERGY_DOMAIN = [1, 5] as const;
-const SPECIAL: Record<string, string> = { rnb: "R&B" };
-
-const tagLabel = (tag: string) => SPECIAL[tag] ?? tag.charAt(0).toUpperCase() + tag.slice(1);
 const pct = (v: number) => `${Math.round(v)}%`;
 
 function TagList({ data, selected, onSelect, kind }: { data: TagSeries; selected: string; onSelect: (tag: string) => void; kind: Kind }) {

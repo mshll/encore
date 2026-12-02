@@ -238,16 +238,22 @@ describe("public share routes in the app", () => {
 });
 
 describe("share card", () => {
-  test("the owner can download a recap's card in both formats", async () => {
+  test("the owner can download a recap's card in each format, the story one 9:16", async () => {
     const t = await setup();
 
     const wide = await t.app.request(`/api/digests/${t.recap.id}/card`, { headers: { cookie: t.cookie } });
     const square = await t.app.request(`/api/digests/${t.recap.id}/card?format=square`, { headers: { cookie: t.cookie } });
+    const story = await t.app.request(`/api/digests/${t.recap.id}/card?format=story`, { headers: { cookie: t.cookie } });
 
-    expect([wide.headers.get("content-type"), wide.headers.get("content-disposition"), square.headers.get("content-disposition")]).toEqual([
+    const png = new Uint8Array(await story.arrayBuffer());
+    const view = new DataView(png.buffer);
+    expect([wide.headers.get("content-type"), wide.headers.get("content-disposition"), square.headers.get("content-disposition"), story.headers.get("content-disposition"), view.getUint32(16), view.getUint32(20)]).toEqual([
       "image/png",
       'attachment; filename="encore-january-2026.png"',
       'attachment; filename="encore-january-2026-square.png"',
+      'attachment; filename="encore-january-2026-story.png"',
+      1080,
+      1920,
     ]);
   });
 });

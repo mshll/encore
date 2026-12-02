@@ -67,6 +67,20 @@ function sectionInput(s: RecapSection): unknown {
       return s.items.map((c) => ({ artist: c.artist, backAfterDays: c.gapDays }));
     case "records":
       return { allTimeRecordsSet: s.records.map((r) => r.record), milestones: s.milestones.map((m) => ({ kind: m.kind, threshold: m.threshold, ...(m.kind === "song" ? { song: m.song.name, artist: m.song.artist } : m.kind === "artist" ? { artist: m.artist } : {}) })) };
+    case "tops":
+      return { artist: s.artist?.artist ?? null, song: s.song ? { song: s.song.name, artist: s.song.artist, listens: s.song.listens } : null, album: s.album ? { album: s.album.album, artist: s.album.artist } : null };
+    case "albums":
+      return s.albums.map((a) => ({ album: a.album, artist: a.artist, hours: r1(a.hours), songsPlayed: a.songs }));
+    case "styles":
+      return { styles: s.count, top: s.top.map((t) => ({ style: t.value, sharePct: pct(t.share) })) };
+    case "race":
+      return { months: s.months, artists: s.artists.map((a) => ({ artist: a.artist, rankEachMonth: a.ranks })) };
+    case "days":
+      return {
+        firstSong: s.first ? { day: s.first.day, song: s.first.song.name, artist: s.first.song.artist } : null,
+        mostNewSongs: s.discovery,
+        oneSongOnRepeat: s.loop ? { day: s.loop.day, song: s.loop.song.name, artist: s.loop.song.artist, listens: s.loop.listens } : null,
+      };
     case "years":
       return {
         before: { year: s.a.year, hours: r1(s.a.hours), newArtists: s.a.newArtists },

@@ -6,9 +6,11 @@ import { ABSTRACT_FIELDS, decode, luminance, pixels } from "./render";
 import { colourStops, DEFAULT_HUE, dominantHue } from "./tint";
 import { cleanTitle, isRtl, layoutTitle, titleCovered } from "./title";
 
-/** `wide` is the 1200 x 630 link preview size; `square` fits a chat or a feed. */
+/** `wide` is the 1200 x 630 link preview size; `square` fits a chat or a feed; `story` (recaps only) is 9:16 for a phone story. */
 export const CARD_FORMATS = ["wide", "square"] as const;
 export type CardFormat = (typeof CARD_FORMATS)[number];
+export const RECAP_CARD_FORMATS = [...CARD_FORMATS, "story"] as const;
+export type RecapCardFormat = (typeof RECAP_CARD_FORMATS)[number];
 
 export type CardInput = {
   /** The period's name, small above the headline: "October 2026". */
@@ -18,15 +20,18 @@ export type CardInput = {
   figures: { value: string; label: string }[];
   /** Album or artist art on Spotify's CDN, most important first; with fewer than 2 that load the field is drawn as rings. */
   art: string[];
+  /** Story cards only: up to two ranked lists side by side under the headline ("Top artists", "Top songs"). */
+  lists?: { title: string; items: string[] }[];
   fetchFn?: typeof fetch;
 };
 
 export type Rect = { x: number; y: number; w: number; h: number };
 export type CardLayout = { width: number; height: number; field: Rect; text: Rect };
 
-export const CARD_LAYOUTS: Record<CardFormat, CardLayout> = {
+export const CARD_LAYOUTS: Record<RecapCardFormat, CardLayout> = {
   wide: { width: 1200, height: 630, field: { x: 690, y: 0, w: 510, h: 630 }, text: { x: 64, y: 56, w: 570, h: 518 } },
   square: { width: 1080, height: 1080, field: { x: 0, y: 0, w: 1080, h: 400 }, text: { x: 72, y: 456, w: 936, h: 560 } },
+  story: { width: 1080, height: 1920, field: { x: 0, y: 0, w: 1080, h: 720 }, text: { x: 80, y: 800, w: 920, h: 1040 } },
 };
 
 const MAX_ART = 8;
@@ -136,7 +141,7 @@ export async function startCard(layout: CardLayout, art: string[], fetchFn: type
  * under (square) a dithered field made from the period's art. PNG, so the dither keeps its hard edges. A headline a
  * bundled font cannot draw is replaced by `fallbackHeadline`.
  */
-export async function makeCard(input: CardInput & { format: CardFormat; fallbackHeadline: string }): Promise<Uint8Array> {
+export async function makeCard(input: CardInput & { format: RecapCardFormat; fallbackHeadline: string }): Promise<Uint8Array> {
   const { canvas, ctx } = await startCard(CARD_LAYOUTS[input.format], input.art, input.fetchFn);
   const t = CARD_LAYOUTS[input.format].text;
   let y = t.y + MARK_HEIGHT + 56;
@@ -146,9 +151,8 @@ export async function makeCard(input: CardInput & { format: CardFormat; fallback
     y += 24;
   }
   const headline = drawable(input.headline) ? cleanTitle(input.headline) : input.fallbackHeadline;
-  const square = input.format === "square";
-  const valuePx = square ? 64 : 48;
-  const head = lines(ctx, headline, { maxWidth: t.w, maxPx: square ? 72 : 56, minPx: 32, maxLines: 4 });
+  const valuePx = { wide: 48, square: 64, story: 72 }[input.format];
+  const head = lines(ctx, headline, { maxWidth: t.w, maxPx: { wide: 56, square: 72, story: 96 }[input.format], minPx: 32, maxLines: 4 });
   const step = Math.round(head.px * 1.08);
   const room = Math.max(1, Math.floor((t.y + t.h - 36 - valuePx - HEADLINE_GAP - y) / step));
   const shown = head.lines.length > room ? [...head.lines.slice(0, room - 1), `${head.lines[room - 1]!.replace(/\s*\S*$/, "")}…`] : head.lines;
@@ -157,6 +161,40 @@ export async function makeCard(input: CardInput & { format: CardFormat; fallback
     drawText(ctx, line, t.x, y, head.px, PAPER, t.w);
   }
 
+  if (input.format === "story" && input.lists?.length) drawLists(ctx, input.lists, t.x, y + 104, t.w, t.y + t.h - 36 - valuePx - 72);
   drawFigures(ctx, input.figures, t, valuePx);
   return canvas.encode("png");
+}
+
+const LIST_PX = 32;
+const LIST_STEP = 52;
+const LIST_GAP = 48;
+
+/** `text` cut with an ellipsis to fit `width` at `px`. */
+function fitted(ctx: SKRSContext2D, text: string, px: number, width: number): string {
+  ctx.font = font(px);
+  if (ctx.measureText(text).width <= width) return text;
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > width) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+}
+
+/** Ranked lists in columns, as many rows as fit above `bottom`; an item a bundled font cannot draw is left out. */
+function drawLists(ctx: SKRSContext2D, lists: { title: string; items: string[] }[], x: number, y: number, width: number, bottom: number) {
+  const rows = Math.min(5, Math.floor((bottom - y) / LIST_STEP));
+  if (rows < 1) return;
+  const columns = lists.slice(0, 2);
+  const w = (width - LIST_GAP * (columns.length - 1)) / columns.length;
+  columns.forEach((list, i) => {
+    const at = x + i * (w + LIST_GAP);
+    drawText(ctx, list.title, at, y, 28, MUTED, w);
+    list.items
+      .filter(drawable)
+      .slice(0, rows)
+      .forEach((item, j) => {
+        const row = y + LIST_STEP * (j + 1) + 8;
+        drawText(ctx, String(j + 1), at, row, LIST_PX, MUTED, 32);
+        drawText(ctx, fitted(ctx, cleanTitle(item), LIST_PX, w - 44), at + 44, row, LIST_PX, PAPER, w - 44);
+      });
+  });
 }

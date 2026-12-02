@@ -18,7 +18,8 @@ export function recapText(page: RecapPage): string {
     if (s.id === "listening") {
       const vs = page.compare ? change(s.hours, s.before) : "";
       line(s.take, `${fmtHoursPhrase(s.hours)} of music${vs ? `${vs} ${page.compare!.label} (${fmtHoursPhrase(s.before!)})` : ""}, across ${s.artists} ${s.artists === 1 ? "artist" : "artists"}.`);
-    } else if (s.id === "artists") line(s.take, `Most played: ${list(s.top.slice(0, 3).map((a) => `${a.artist} (${hrs(a.hours)})`))}.`);
+    } else if (s.id === "tops" && s.song) line(s.take, `Top song: ${s.song.name} by ${s.song.artist}, ${s.song.listens} ${s.song.listens === 1 ? "play" : "plays"}.`);
+    else if (s.id === "artists") line(s.take, `Most played: ${list(s.top.slice(0, 3).map((a) => `${a.artist} (${hrs(a.hours)})`))}.`);
     else if (s.id === "songs") line(s.take, `Top songs: ${list(s.songs.slice(0, 3).map((t) => `${t.name} by ${t.artist}`))}.`);
     else if (s.id === "finds" && s.songs.count) line(s.take, `${s.songs.count} new ${s.songs.count === 1 ? "song" : "songs"} stuck, led by ${s.songs.top[0]!.name}.`);
     else if (s.id === "rhythm") line(s.take, `Busiest day: ${humanLongDay(s.day.day)}, ${hrs(s.day.hours)}.`);

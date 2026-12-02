@@ -91,3 +91,20 @@ export function InlineFact({ label, mark, figure, children, className }: { label
     </p>
   );
 }
+
+/**
+ * One fact as a row for a narrow column: what it is on the left, its small chart and the figure flush right, and what
+ * it names on the line under. Rows stacked in a column keep their figures aligned, where an `InlineFact` would wrap.
+ */
+export function FactRow({ label, mark, figure, children, className }: { label: string; mark?: ReactNode; figure: string; children?: ReactNode; className?: string }) {
+  return (
+    <div className={cx("flex min-w-0 flex-col gap-0.5", className)}>
+      <p className="flex min-w-0 items-center gap-3 text-body">
+        <span className="min-w-0 flex-1 truncate text-secondary">{label}</span>
+        {mark}
+        <span className="shrink-0 font-medium whitespace-nowrap text-primary tabular">{figure}</span>
+      </p>
+      {children && <div className="min-w-0 text-body text-primary">{children}</div>}
+    </div>
+  );
+}

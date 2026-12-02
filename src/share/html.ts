@@ -28,7 +28,9 @@ const pct = (v: number) => `${Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1
 const count = (n: number) => new Intl.NumberFormat("en-GB").format(n);
 const hours = (h: number) => (h <= 0 ? "none" : h < 1 ? `${Math.round(h * 60)} min` : h < 10 ? `${Math.round(h * 10) / 10} h` : `${count(Math.round(h))} h`);
 const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`;
-const tag = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace(/-/g, " ");
+const TAG_SPECIAL: Record<string, string> = { rnb: "R&B", "hip-hop": "Hip hop", "k-pop": "K-pop", "lo-fi": "Lo-fi" };
+const tag = (t: string) => TAG_SPECIAL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+const styleLabel = (t: string) => (t.charAt(0).toUpperCase() + t.slice(1)).replace(/r&b/g, "R&B").replace(/\buk\b/gi, "UK");
 const day = (d: string) => new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
 const month = (m: string) => new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));
 const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
@@ -90,9 +92,39 @@ function milestoneLine(m: Of<"records">["milestones"][number]): string {
   }
 }
 
+const albumName = (a: { album: string; artist: string; albumArtUrl: string | null }) => `<span class="name">${art(a.albumArtUrl)}<span class="clip">${esc(a.album)} <span class="muted">${esc(a.artist)}</span></span></span>`;
+
 function sectionHtml(s: SnapshotSection, r: RecapSnapshot["recap"]): string {
   const compare = r.compare?.label ?? null;
   switch (s.id) {
+    case "tops": {
+      const lead = (label: string, name: string, figure: string) => `<li class="grid tops"><span class="muted">${esc(label)}</span>${name}<span class="num muted">${esc(figure)}</span></li>`;
+      return `<section><h2>Most played</h2>${take(s.take)}<ul class="rows">${[
+        s.artist ? lead("Artist", `<span class="name">${art(s.artist.imageUrl, true)}<span class="clip">${esc(s.artist.artist)}</span></span>`, hours(s.artist.hours)) : "",
+        s.song ? lead("Song", `<span class="name">${art(s.song.albumArtUrl)}<span class="clip">${esc(s.song.name)} <span class="muted">${esc(s.song.artist)}</span></span></span>`, plural(s.song.listens, "play", "plays")) : "",
+        s.album ? lead("Album", albumName(s.album), hours(s.album.hours)) : "",
+      ].join("")}</ul></section>`;
+    }
+    case "albums":
+      return `<section><h2>Albums</h2>${take(s.take)}<ol class="rows">${s.albums
+        .map((a, i) => `<li class="grid songs"><span class="rank">${i + 1}</span>${albumName(a)}<span class="num muted">${esc(hours(a.hours))}</span></li>`)
+        .join("")}</ol></section>`;
+    case "styles": {
+      const top = s.top[0]?.share || 1;
+      return `<section><h2>Styles</h2>${take(s.take)}<p class="muted">${esc(plural(s.count, "style", "styles"))} with two songs or more</p><ul class="rows">${s.top
+        .map((t) => `<li class="grid taste"><span class="clip">${esc(styleLabel(t.value))}</span>${bar(t.share / top, `${Math.round(t.share * 100)}% of tagged listening`)}<span class="num muted">${Math.round(t.share * 100)}%</span></li>`)
+        .join("")}</ul></section>`;
+    }
+    case "race":
+      return `<section><h2>Top artists, month by month</h2>${take(s.take)}<table class="race"><thead><tr><th></th>${s.months.map((m) => `<th>${esc(month(m).slice(0, 1))}</th>`).join("")}</tr></thead><tbody>${s.artists
+        .map((a) => `<tr><th><span class="name">${art(a.imageUrl, true)}<span class="clip">${esc(a.artist)}</span></span></th>${a.ranks.map((n, i) => `<td aria-label="${esc(n === null ? `No plays in ${month(s.months[i]!)}` : `Number ${n} in ${month(s.months[i]!)}`)}">${n === null ? "" : n <= 99 ? n : "99+"}</td>`).join("")}</tr>`)
+        .join("")}</tbody></table></section>`;
+    case "days":
+      return `<section><h2>Days</h2>${take(s.take)}<ul class="rows">${[
+        s.first ? `<li><span class="muted">First song</span> ${esc(s.first.song.name)} <span class="muted">${esc(s.first.song.artist)}, ${esc(day(s.first.day))}</span></li>` : "",
+        s.discovery ? `<li><span class="muted">Most new songs</span> ${esc(plural(s.discovery.songs, "song", "songs"))} <span class="muted">${esc(day(s.discovery.day))}</span></li>` : "",
+        s.loop ? `<li><span class="muted">On repeat</span> ${esc(s.loop.song.name)} <span class="muted">${esc(`${plural(s.loop.listens, "play", "plays")}, ${day(s.loop.day)}`)}</span></li>` : "",
+      ].join("")}</ul></section>`;
     case "listening": {
       const busiest = s.daily ? s.daily.indexOf(Math.max(...s.daily)) : -1;
       return `<section><h2>Listening</h2>${take(s.take)}<p class="figure">${esc(hours(s.hours))}</p>${
@@ -198,6 +230,10 @@ section{margin-bottom:48px}
 .songs{grid-template-columns:20px minmax(0,1fr) auto}
 .months{grid-template-columns:40px 64px 56px minmax(0,1fr)}
 .taste{grid-template-columns:minmax(0,1fr) 64px auto}
+.tops{grid-template-columns:56px minmax(0,1fr) auto}
+.race{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;table-layout:fixed}
+.race th,.race td{padding:4px 0;text-align:center;font-weight:400;color:var(--muted)}
+.race tbody th{width:40%;text-align:left;color:var(--text)}
 .two{display:grid;gap:8px 32px}
 @media (min-width:640px){.two{grid-template-columns:1fr 1fr}}
 .rank{color:var(--faint);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}

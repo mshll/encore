@@ -44,12 +44,11 @@ function label(r: TimelineRow): string {
   return r.inProgress ? `${r.key} so far` : r.key;
 }
 
-/** What the row says: the written headline, else the figures' own line; a period with no recap says so. */
+/** What the row says: the written headline, else who led the period. */
 function line(r: TimelineRow): { text: string; quiet: boolean } {
-  if (r.hours <= 0 && (!r.recap || !r.recap.headline)) return { text: "No listening", quiet: true };
-  if (!r.recap) return { text: "No recap yet", quiet: true };
-  if (r.recap.headline) return { text: r.recap.headline, quiet: false };
-  return { text: r.recap.topArtist ? `Mostly ${r.recap.topArtist}` : "Figures only", quiet: false };
+  if (r.recap?.headline) return { text: r.recap.headline, quiet: false };
+  if (r.hours <= 0 || !r.topArtist) return { text: "No listening", quiet: true };
+  return { text: `Led by ${r.topArtist}`, quiet: false };
 }
 
 const compareLabel = (r: TimelineRow) => (r.kind === "weekly" ? "the week before" : r.kind === "monthly" ? fmtMonthShort(shiftMonth(r.key)) : String(Number(r.key) - 1));

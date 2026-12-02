@@ -7,6 +7,7 @@ import { tagShares } from "../analytics/tags";
 import { topArtists, topTracks } from "../analytics/top";
 import { yearCompare } from "../analytics/years";
 import type { Db } from "../db/client";
+import { normalizeSubgenre } from "../tags/subgenre";
 import { daysIn, shiftDay, type RecapKind, type Span } from "./periods";
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -24,6 +25,15 @@ export type YearFacts = {
   artists: { artist: string; a: YearRank | null; b: YearRank | null; change: number | null }[];
   genres: { value: string; a: number; b: number }[];
   moods: { value: string; a: number; b: number }[];
+};
+export type AlbumHours = { album: string; artist: string; albumArtUrl: string | null; hours: number; songs: number; listens: number };
+export type Styles = { count: number; coverage: number; top: { value: string; share: number }[] };
+export type Race = { months: string[]; artists: { artist: string; ranks: (number | null)[] }[] };
+type DaySong = { songKey: string; uri: string; name: string; artist: string };
+export type Days = {
+  first: { day: string; song: DaySong } | null;
+  discovery: { day: string; songs: number } | null;
+  loop: { day: string; listens: number; song: DaySong } | null;
 };
 export type Find = { count: number; ofNew: number; top: { key: string; name: string; artist: string; uri: string; listens: number; days: number }[] };
 
@@ -60,6 +70,15 @@ export type RecapFacts = {
   milestones?: ReturnType<typeof milestones>["items"];
   /** Yearly only: the year against the year before, null when the year before has no listening. */
   years?: YearFacts | null;
+  /** The fields below came later still. A stored recap missing them gets them on its next open (`completeFacts`). */
+  /** Albums with several of their songs listened to, by hours. */
+  albums?: AlbumHours[];
+  /** Subgenres from the song tags, merged across spellings. Null with no tagged listening. */
+  styles?: Styles | null;
+  /** Yearly only: the year's top artists and their place among all artists in each month. */
+  race?: Race | null;
+  /** Months and years: the first song, the day with the most songs heard for the first time, one song on repeat. */
+  days?: Days | null;
 };
 
 /** The first day with a song play, or null before any import. */
@@ -149,6 +168,94 @@ function yearFacts(db: Db, year: number): YearFacts | null {
   return { a: side(c.a), b: side(c.b), artists, genres: c.genres, moods: c.moods };
 }
 
+/** An album counts once this many of its songs were listened to in the period: a single hit is not an album. */
+const ALBUM_SONGS: Record<RecapKind, number> = { weekly: 3, monthly: 4, yearly: 5 };
+/** A subgenre counts toward the period's number of styles once this many of its songs were listened to. */
+const STYLE_SONGS = 2;
+const RACE_ARTISTS = 5;
+/** A day of one song on repeat needs this many listens of it. */
+const LOOP_LISTENS = 5;
+
+function albums(db: Db, kind: RecapKind, period: Span): AlbumHours[] {
+  return db
+    .all<{ album: string; artist: string; art: string | null; ms: number; songs: number; listens: number }>(sql`
+      select t.album, t.artist, max(t.album_art_url) as art, sum(${MS}) as ms,
+        count(distinct case when ${LISTEN} then t.song_key end) as songs, sum(${LISTEN}) as listens
+      from ${MUSIC} where ${musicWhere(period, sql`t.album is not null`)}
+      group by t.artist, t.album having songs >= ${ALBUM_SONGS[kind]} order by ms desc, t.album limit 5`)
+    .map((r) => ({ album: r.album, artist: r.artist, albumArtUrl: r.art, hours: hoursOf(r.ms), songs: r.songs, listens: r.listens }));
+}
+
+function styles(db: Db, period: Span): Styles | null {
+  const rows = db.all<{ subgenre: string | null; ms: number; songs: number }>(sql`
+    select tt.subgenre, sum(${MS}) as ms, count(distinct case when ${LISTEN} then t.song_key end) as songs
+    from ${MUSIC} left join track_tags tt on tt.song_key = t.song_key where ${musicWhere(period)} group by tt.subgenre`);
+  const all = rows.reduce((sum, r) => sum + r.ms, 0);
+  const merged = new Map<string, { ms: number; songs: number }>();
+  for (const r of rows) {
+    const key = r.subgenre ? normalizeSubgenre(r.subgenre) : null;
+    if (!key) continue;
+    const m = merged.get(key) ?? { ms: 0, songs: 0 };
+    merged.set(key, { ms: m.ms + r.ms, songs: m.songs + r.songs });
+  }
+  const tagged = [...merged.values()].reduce((sum, m) => sum + m.ms, 0);
+  if (tagged <= 0) return null;
+  const top = [...merged].sort((a, b) => b[1].ms - a[1].ms || a[0].localeCompare(b[0])).slice(0, 5);
+  return {
+    count: [...merged.values()].filter((m) => m.songs >= STYLE_SONGS).length,
+    coverage: r3(tagged / all),
+    top: top.map(([value, m]) => ({ value, share: r3(m.ms / tagged) })),
+  };
+}
+
+function race(db: Db, period: Span, top: string[]): Race | null {
+  if (top.length === 0) return null;
+  const rows = db.all<{ month: string; artist: string; rank: number }>(sql`
+    select month, artist, rank from (
+      select substr(p.day, 1, 7) as month, t.artist, rank() over (partition by substr(p.day, 1, 7) order by sum(${MS}) desc) as rank
+      from ${MUSIC} where ${musicWhere(period)} group by month, t.artist)
+    where artist in (${sql.join(top.map((a) => sql`${a}`), sql`, `)})`);
+  const months = [...new Set(db.all<{ month: string }>(sql`select distinct substr(p.day, 1, 7) as month from ${MUSIC} where ${musicWhere(period)} order by month`).map((r) => r.month))];
+  if (months.length < 2) return null;
+  const at = new Map(rows.map((r) => [`${r.artist}|${r.month}`, r.rank]));
+  return { months, artists: top.map((artist) => ({ artist, ranks: months.map((m) => at.get(`${artist}|${m}`) ?? null) })) };
+}
+
+function days(db: Db, period: Span): Days {
+  const where = musicWhere(period, LISTEN);
+  const first = db.all<DaySong & { day: string }>(sql`
+    select p.day, t.song_key as songKey, t.uri, t.name, t.artist from ${MUSIC} where ${where} order by p.ts, t.song_key limit 1`)[0];
+  const discovery = db.all<{ day: string; songs: number }>(sql`
+    select day, count(*) as songs from (
+      select t.song_key, min(p.day) as day from ${MUSIC} where ${musicWhere({}, LISTEN)} group by t.song_key)
+    where day between ${period.from} and ${period.to} group by day order by songs desc, day limit 1`)[0];
+  const loop = db.all<DaySong & { day: string; listens: number }>(sql`
+    select p.day, t.song_key as songKey, min(t.uri) as uri, min(t.name) as name, min(t.artist) as artist, count(*) as listens
+    from ${MUSIC} where ${where} group by p.day, t.song_key order by listens desc, p.day, t.song_key limit 1`)[0];
+  const song = (r: DaySong): DaySong => ({ songKey: r.songKey, uri: r.uri, name: r.name, artist: r.artist });
+  return {
+    first: first ? { day: first.day, song: song(first) } : null,
+    discovery: discovery ? { day: discovery.day, songs: discovery.songs } : null,
+    loop: loop && loop.listens >= LOOP_LISTENS ? { day: loop.day, listens: loop.listens, song: song(loop) } : null,
+  };
+}
+
+/** The facts that came after recaps were first stored, for one period: what `completeFacts` adds to an older recap. */
+export function laterFacts(db: Db, kind: RecapKind, period: Span, topArtists: string[]): Required<Pick<RecapFacts, "albums" | "styles" | "race" | "days">> {
+  return {
+    albums: albums(db, kind, period),
+    styles: styles(db, period),
+    race: kind === "yearly" ? race(db, period, topArtists.slice(0, RACE_ARTISTS)) : null,
+    days: kind === "weekly" ? null : days(db, period),
+  };
+}
+
+/** A stored recap's facts with any later field it lacks, computed for its own span. Null when nothing is missing. */
+export function completeFacts(db: Db, kind: RecapKind, f: RecapFacts): RecapFacts | null {
+  if (f.albums !== undefined && f.styles !== undefined && f.race !== undefined && f.days !== undefined) return null;
+  return { ...f, ...laterFacts(db, kind, f.period, f.artists.map((a) => a.artist)) };
+}
+
 export function recapFacts(db: Db, kind: RecapKind, period: Span & { inProgress: boolean }, baseline: Span | null): RecapFacts {
   const start = historyStart(db);
   const now = totals(db, period);
@@ -184,6 +291,7 @@ export function recapFacts(db: Db, kind: RecapKind, period: Span & { inProgress:
     streak: longestStreak(db, period),
     milestones: milestones(db, { range: period, limit: 10 }).items,
     years: kind === "yearly" ? yearFacts(db, Number(period.from.slice(0, 4))) : null,
+    ...laterFacts(db, kind, period, artists.map((a) => a.artist)),
   };
 }
 
