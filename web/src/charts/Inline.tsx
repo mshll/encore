@@ -25,9 +25,9 @@ export function InlinePair({ now, before, label, className }: { now: number; bef
 
 /** The change from `before` to `now` as an arrow and a percentage. Neutral ink: more listening is not good or bad. */
 export function InlineChange({ now, before, className }: { now: number; before: number; className?: string }) {
-  if (before <= 0) return <span className={cx("text-secondary", className)}>new</span>;
+  if (before <= 0) return <span className={cx("whitespace-nowrap text-secondary", className)}>new</span>;
   const change = Math.round(((now - before) / before) * 100);
-  if (change === 0) return <span className={cx("text-secondary", className)}>no change</span>;
+  if (change === 0) return <span className={cx("whitespace-nowrap text-secondary", className)}>no change</span>;
   return (
     <span role="img" aria-label={`${Math.abs(change)}% ${change > 0 ? "more" : "less"}`} className={cx("whitespace-nowrap text-secondary tabular", className)}>
       {change > 0 ? "↑" : "↓"} {Math.abs(change)}%
@@ -95,6 +95,7 @@ export function InlineFact({ label, mark, figure, children, className }: { label
 /**
  * One fact as a row for a narrow column: what it is on the left, its small chart and the figure flush right, and what
  * it names on the line under. Rows stacked in a column keep their figures aligned, where an `InlineFact` would wrap.
+ * With a mark the figure takes at least 3rem, so the marks of stacked rows end at one x.
  */
 export function FactRow({ label, mark, figure, children, className }: { label: string; mark?: ReactNode; figure: string; children?: ReactNode; className?: string }) {
   return (
@@ -102,7 +103,7 @@ export function FactRow({ label, mark, figure, children, className }: { label: s
       <p className="flex min-w-0 items-center gap-3 text-body">
         <span className="min-w-0 flex-1 truncate text-secondary">{label}</span>
         {mark}
-        <span className="shrink-0 font-medium whitespace-nowrap text-primary tabular">{figure}</span>
+        <span className={cx("shrink-0 font-medium whitespace-nowrap text-primary tabular", mark && "min-w-12 text-right")}>{figure}</span>
       </p>
       {children && <div className="min-w-0 text-body text-primary">{children}</div>}
     </div>

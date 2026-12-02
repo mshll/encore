@@ -18,7 +18,8 @@ type Line = StartKind | "shuffled";
 
 const KINDS: StartKind[] = ["chosen", "playedOn", "nextBack", "other"];
 const LABELS: Record<Line, string> = { ...START_LABELS, shuffled: "On shuffle" };
-const GRID = "grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_2.75rem_4rem] items-center gap-3";
+/** How plays end and how they start stack on one grid: label, meter, share, then the share skipped (starts only). */
+export const SKIP_GRID = "grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2.75rem_4rem] items-center gap-3";
 
 type Month = PlayStarts["months"][number];
 
@@ -42,7 +43,7 @@ function LineRow({ line, totals, active, onSelect }: { line: Line; totals: PlayS
         aria-pressed={active}
         aria-label={`${LABELS[line]}: ${fmtPct(share)} of plays${skipped === undefined ? "" : `, ${fmtPct(skipped)} of them skipped`}`}
         onClick={() => onSelect(line)}
-        className={cx(GRID, "-mx-2 h-(--row-h-compact) w-[calc(100%+1rem)] rounded-md px-2 text-left transition-colors duration-150 hover:bg-fill", active && "bg-fill")}
+        className={cx(SKIP_GRID, "-mx-2 h-(--row-h-compact) w-[calc(100%+1rem)] rounded-md px-2 text-left transition-colors duration-150 hover:bg-fill", active && "bg-fill")}
       >
         <span className={cx("truncate", active ? "font-medium text-primary" : "text-secondary")} title={`${fmtInt(totals[line])} plays`}>
           {LABELS[line]}
@@ -63,7 +64,7 @@ function StartsBody({ data }: { data: PlayStarts }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex max-w-xl flex-col">
-        <div className={cx(GRID, "pb-1 text-caption text-secondary")} aria-hidden>
+        <div className={cx(SKIP_GRID, "pb-1 text-caption text-secondary")} aria-hidden>
           <span />
           <span className="col-span-2 truncate">Share of plays</span>
           <span className="text-right">Skipped</span>

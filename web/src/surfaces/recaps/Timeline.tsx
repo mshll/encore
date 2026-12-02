@@ -88,12 +88,12 @@ function Row({ r, level, writer, recent }: { r: TimelineRow; level: Level; write
         {r.before !== null && r.hours + r.before > 0 && (
           <InlinePair now={r.hours} before={r.before} label={`${shortHours(r.hours)}, against ${shortHours(r.before)} in ${compareLabel(r)}`} />
         )}
-        <span className="flex w-14 flex-col items-end">
+        <span className="flex w-16 flex-col items-end">
           <span className={cx("tabular", level === "week" ? "text-body-sm text-secondary" : "text-body text-primary")}>{shortHours(r.hours)}</span>
           {r.before !== null && r.hours + r.before > 0 && <InlineChange className="text-caption md:hidden" now={r.hours} before={r.before} />}
         </span>
       </span>
-      <span className="hidden w-14 text-right text-body-sm md:block">{r.before !== null && r.hours + r.before > 0 && <InlineChange now={r.hours} before={r.before} />}</span>
+      <span className="hidden w-16 text-right text-body-sm md:block">{r.before !== null && r.hours + r.before > 0 && <InlineChange now={r.hours} before={r.before} />}</span>
     </li>
   );
 }

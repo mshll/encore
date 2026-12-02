@@ -5,9 +5,10 @@ import type { EntityStanding, SkipProfile, Song, Stats, TimePoint } from "../../
 import { songPath } from "../../app/paths";
 import { DitherArea, DitherRank } from "../../charts/Dither";
 import { ContextRates, contextRates, type ContextRate } from "../../charts/ContextRates";
+import { FactRow } from "../../charts/Inline";
 import { periodTick, periodTitle } from "../../charts/ticks";
 import { todayIn } from "../../lib/dates";
-import { contextPhrase, fmtAgo, fmtDate, fmtHours, fmtHoursValue, fmtInt, fmtMonth, fmtPct } from "../../lib/format";
+import { contextPhrase, fmtAgo, fmtDate, fmtHours, fmtHoursValue, fmtInt, fmtMonth, fmtMonthLong, fmtPct } from "../../lib/format";
 import { periodFor, useRange, type Range } from "../../lib/range";
 import { fillPeriods } from "../../lib/series";
 import { useDesktop } from "../../lib/useMedia";
@@ -70,12 +71,14 @@ export function AllTime({ standing, what }: { standing: EntityStanding; what: "a
               </span>
             </p>
           )}
-          {standing.share !== null && <p className="text-pretty">{share(standing.share)} of everything you played</p>}
-          {standing.peakMonth && (
-            <p className="text-pretty">
-              Peak month {fmtMonth(standing.peakMonth.month)}, <span className="tabular">{fmtHours(standing.peakMonth.hours)}</span>
-            </p>
-          )}
+          <div className="mt-2 flex flex-col gap-2">
+            {standing.share !== null && <FactRow label="Share of all listening" figure={share(standing.share)} />}
+            {standing.peakMonth && (
+              <FactRow label="Peak month" figure={fmtHours(standing.peakMonth.hours)}>
+                <span className="text-secondary">{fmtMonthLong(standing.peakMonth.month)}</span>
+              </FactRow>
+            )}
+          </div>
         </div>
         {best && (
           <div className="flex min-w-0 flex-col gap-2">

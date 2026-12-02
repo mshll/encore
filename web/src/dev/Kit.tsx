@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { BudgetBar } from "../charts/BudgetBar";
 import { DitherMeter } from "../charts/DitherMeter";
 import { HeatLegend } from "../charts/DitherHeatmap";
-import { ArtChip, InlineChange, InlineColumns, InlinePair, InlineShare } from "../charts/Inline";
+import { ArtChip, FactRow, InlineChange, InlineColumns, InlineFact, InlinePair, InlineShare } from "../charts/Inline";
 import { PairMeter } from "../charts/PairMeter";
 import { RateMeter } from "../charts/RateMeter";
 import type { Answer } from "../api/types";
@@ -375,14 +375,24 @@ export function Kit() {
               </p>
             </div>
           </Row>
-          <Row label="Columns">
-            <div className="flex flex-col gap-2">
-              <p className="flex flex-wrap items-center gap-x-2 text-body">
-                <span>Each day</span> <InlineColumns values={[2, 3, 0, 5, 8, 1, 4, 6, 2, 0, 3, 7, 9, 2]} mark={12} label="Hours each day, busiest on day 13" />
-              </p>
-              <p className="flex flex-wrap items-center gap-x-2 text-body">
-                <span>By hour</span> <InlineColumns values={Array.from({ length: 24 }, (_, h) => (h > 7 ? Math.sin(h / 4) + 1.2 : 0))} mark={21} label="Hours by hour of day, busiest at 21:00" />
-              </p>
+          <Row label="Fact">
+            <InlineFact label="Busiest day" figure="6.2 h" mark={<InlineColumns values={[2, 3, 0, 5, 8, 1, 4, 6, 2, 0, 3, 7, 9, 2]} mark={12} label="Hours each day, busiest on day 13" />}>
+              Sunday 6 September
+            </InlineFact>
+          </Row>
+          <Row label="Fact rows">
+            <div className="flex w-80 flex-col gap-3">
+              <FactRow label="Busiest day" figure="6.2 h" mark={<InlineColumns values={[2, 3, 0, 5, 8, 1, 4, 6, 2, 0, 3, 7, 9, 2]} mark={12} label="Hours each day, busiest on day 13" />}>
+                <span className="text-secondary">Sunday 6 September</span>
+              </FactRow>
+              <FactRow
+                label="Busiest hour"
+                figure="21:00"
+                mark={<InlineColumns values={Array.from({ length: 24 }, (_, h) => (h > 7 ? Math.sin(h / 4) + 1.2 : 0))} mark={21} bars={24} label="Hours by hour of day, busiest at 21:00" />}
+              />
+              <FactRow label="Longest run of days" figure="12 days">
+                <span className="text-secondary">3 to 14 March</span>
+              </FactRow>
             </div>
           </Row>
           <Row label="Share">

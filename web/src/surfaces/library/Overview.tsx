@@ -107,7 +107,7 @@ function Playlists({ a }: { a: LibraryAnalysis }) {
           <EmptyState title="No playlists of your own" description="Playlists you made in Spotify show here after the next sync." />
         ) : (
           <>
-            {table && <TableHead columns={visible} style={style} />}
+            {table && <TableHead columns={visible} style={style} className="-mx-2" />}
             {[...a.playlists].sort((x, y) => x.classes.active / Math.max(1, x.songs) - y.classes.active / Math.max(1, y.songs)).map((p) => {
               const played = p.songs ? p.classes.active / p.songs : 0;
               const cells: Record<string, React.ReactNode> = {

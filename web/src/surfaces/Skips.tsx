@@ -14,7 +14,7 @@ import { SkipForwardIcon } from "../ui/icons";
 import { SECTIONS, Section, dimWhile } from "../ui/Page";
 import { Stat } from "../ui/Stat";
 import { RangePicker } from "../ui/RangePicker";
-import { RowSkeleton } from "../ui/Rows";
+import { HIDE_ON_ACTIONS, RowSkeleton } from "../ui/Rows";
 import { TabList, TabsRoot } from "../ui/Segmented";
 import { ChartSkeleton, Skeleton } from "../ui/Skeleton";
 import { SongContext, SongMenu } from "../ui/SongMenu";
@@ -22,7 +22,7 @@ import { EmptyState, ErrorState } from "../ui/States";
 import { StartSessionButton } from "../ui/StartSessionButton";
 import { PatternsFrame } from "./PatternsFrame";
 import { SkipLists } from "./skips/Lists";
-import { StartsSection } from "./skips/Starts";
+import { SKIP_GRID, StartsSection } from "./skips/Starts";
 
 const CLASSES: MomentClass[] = ["wrong_moment", "keeper", "mixed", "skipped_everywhere"];
 const CLASS_LINE: Record<MomentClass, string> = {
@@ -43,7 +43,7 @@ function Endings({ summary }: { summary: SkipsData["summary"] }) {
     >
       <ul className="flex max-w-xl flex-col">
         {OUTCOMES.map((o) => (
-          <li key={o} className="grid h-(--row-h-compact) grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2.75rem] items-center gap-3">
+          <li key={o} className={cx(SKIP_GRID, "h-(--row-h-compact)")}>
             <span className="truncate" title={`${fmtInt(summary.outcomes[o])} plays`}>
               {OUTCOME_LABELS[o]}
             </span>
@@ -78,19 +78,28 @@ function SongRow({ song }: { song: SkipSplit["songs"][number] }) {
       ? `Plays through ${contextPhrase(song.bestContext.dimension, song.bestContext.value)} (${fmtPct(song.bestContext.skipRate)} skipped), skipped ${contextPhrase(song.worstContext.dimension, song.worstContext.value)} (${fmtPct(song.worstContext.skipRate)})`
       : null;
   return (
-    <SongContext song={ref} render="li" className="group relative -mx-2 flex min-h-(--row-h) items-center gap-3 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-fill">
+    <SongContext
+      song={ref}
+      render="li"
+      className="group relative -mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors duration-150 hover:bg-fill"
+    >
       <AppLink to={songPath(song.songKey)} className="absolute inset-0 rounded-md" aria-label={`${song.name}, ${song.artist}`} />
-      <Artwork src={song.albumArtUrl} kind="song" box={40} className="pointer-events-none self-start" />
-      <span className="pointer-events-none flex min-w-0 flex-1 flex-col">
+      <Artwork src={song.albumArtUrl} kind="song" box={40} className="pointer-events-none" />
+      <span className="pointer-events-none flex min-w-0 flex-col">
         <span className="truncate text-primary">{song.name}</span>
         <span className="truncate text-caption text-secondary">{song.artist}</span>
-        {why && <span className="mt-1 text-caption text-pretty text-primary">{why}</span>}
       </span>
-      <span className="pointer-events-none flex shrink-0 flex-col items-end self-start">
-        <span className="tabular">{fmtPct(song.skipRate)}</span>
-        <span className="text-caption text-secondary tabular">of {fmtInt(song.plays)}</span>
+      <span className="flex items-start gap-3">
+        <span className={cx("pointer-events-none flex w-16 flex-col items-end", HIDE_ON_ACTIONS)}>
+          <span className="tabular">{fmtPct(song.skipRate)}</span>
+          <span className="text-caption text-secondary tabular">of {fmtInt(song.plays)}</span>
+        </span>
+        <SongMenu
+          song={ref}
+          className="relative md:can-hover:absolute md:can-hover:top-2 md:can-hover:right-2 md:can-hover:opacity-0 md:transition-opacity md:duration-150 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[open]:opacity-100"
+        />
       </span>
-      <SongMenu song={ref} className="relative self-start md:can-hover:opacity-0 md:transition-opacity md:duration-150 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[open]:opacity-100" />
+      {why && <span className="pointer-events-none col-span-2 col-start-2 text-caption text-pretty text-primary">{why}</span>}
     </SongContext>
   );
 }

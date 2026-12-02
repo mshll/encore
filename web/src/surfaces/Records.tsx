@@ -69,7 +69,7 @@ function Bests({ records }: { records: RecordsData }) {
         {rows.map((b) => (
           <div key={b.label} className="grid min-h-(--row-h) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-1.5 md:grid-cols-[10rem_7rem_minmax(0,1fr)]">
             <dt className="text-secondary">{b.label}</dt>
-            <dd className="text-right font-medium text-primary tabular md:text-left">{b.figure}</dd>
+            <dd className="text-right font-medium text-primary tabular">{b.figure}</dd>
             <dd className="col-span-2 truncate text-caption text-secondary md:col-span-1 md:text-body-sm">{b.detail}</dd>
           </div>
         ))}
@@ -84,7 +84,7 @@ function ArtistRuns({ streaks }: { streaks: Streaks }) {
       {streaks.artists.length === 0 ? (
         <EmptyState size="inline" title="No artist played two days running" />
       ) : (
-        <RowList label="Longest runs by artist">
+        <RowList label="Longest runs by artist" actions>
           {streaks.artists.map((a) => (
             <Row key={a.artist} to={artistPath(a.artist)} title={a.artist} subtitle={fmtDayRange(a.from, a.to)} art={{ src: a.imageUrl, kind: "artist" }} value={fmtInt(a.days)} />
           ))}

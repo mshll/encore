@@ -9,12 +9,12 @@ import { EmptyState } from "../../ui/States";
 
 const SHOWN = 10;
 
-function Shortlist<T>({ items, label, empty, render }: { items: T[]; label: string; empty: string; render: (item: T) => ReactNode }) {
+function Shortlist<T>({ items, label, empty, actions, render }: { items: T[]; label: string; empty: string; actions?: boolean; render: (item: T) => ReactNode }) {
   const [all, setAll] = useState(false);
   if (items.length === 0) return <EmptyState size="inline" title={empty} />;
   return (
     <div className="flex flex-col gap-2">
-      <RowList label={label}>{(all ? items : items.slice(0, SHOWN)).map(render)}</RowList>
+      <RowList label={label} actions={actions}>{(all ? items : items.slice(0, SHOWN)).map(render)}</RowList>
       {!all && items.length > SHOWN && (
         <Button variant="ghost" className="-ml-3 self-start" onClick={() => setAll(true)}>
           Show more
@@ -66,6 +66,7 @@ export function SkipLists({ data }: { data: Skips }) {
             <Shortlist
               items={data.mostSkippedArtists}
               label="Artists often moved on from"
+              actions
               empty={`No artist has ${fmtInt(data.minPlays)} plays with a known ending`}
               render={(a) => (
                 <Row
@@ -83,24 +84,26 @@ export function SkipLists({ data }: { data: Skips }) {
         </div>
       </Section>
       <Section title="Never skipped" description={`${floor}, most played first.`} labelledBy="skips-never">
-        <div className="max-w-2xl">
-          <Shortlist
-            items={data.neverSkipped}
-            label="Songs never skipped"
-            empty={`Every song with ${fmtInt(data.minPlays)} plays or more was skipped at least once`}
-            render={(s) => (
-              <Row
-                key={s.songKey}
-                to={songPath(s.songKey)}
-                title={s.name}
-                subtitle={s.artist}
-                art={{ src: s.albumArtUrl, kind: "song" }}
-                wideValue
-                value={<PlayedThrough through={s.playedThrough} plays={s.plays} />}
-                song={{ uri: s.uri, name: s.name, songKey: s.songKey, artist: s.artist }}
-              />
-            )}
-          />
+        <div className={SIDE_COLUMNS}>
+          <div className="min-w-0">
+            <Shortlist
+              items={data.neverSkipped}
+              label="Songs never skipped"
+              empty={`Every song with ${fmtInt(data.minPlays)} plays or more was skipped at least once`}
+              render={(s) => (
+                <Row
+                  key={s.songKey}
+                  to={songPath(s.songKey)}
+                  title={s.name}
+                  subtitle={s.artist}
+                  art={{ src: s.albumArtUrl, kind: "song" }}
+                  wideValue
+                  value={<PlayedThrough through={s.playedThrough} plays={s.plays} />}
+                  song={{ uri: s.uri, name: s.name, songKey: s.songKey, artist: s.artist }}
+                />
+              )}
+            />
+          </div>
         </div>
       </Section>
     </>

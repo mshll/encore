@@ -31,7 +31,7 @@ import { periodFor, useRange, type Range } from "../lib/range";
 import { fillPeriods } from "../lib/series";
 import { useDesktop } from "../lib/useMedia";
 import { AppLink } from "../ui/AppLink";
-import { Artwork } from "../ui/Artwork";
+import { cx } from "../ui/cx";
 import { BestTile } from "../ui/BestTile";
 import { buttonClass } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -346,6 +346,9 @@ function RangeFigures({ range, overview, firstDay }: { range: Range; overview: U
   );
 }
 
+/** Home's three lists share one rank column, wide enough for On this day's years, so their art lines up when they stack. */
+const RANK_W = "[--rank-w:--spacing(7)]";
+
 function Column({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -370,7 +373,7 @@ function TopArtists({ range, count }: { range: Range; count?: number }) {
       ) : !q.data ? (
         <RowSkeleton rows={5} rank />
       ) : (
-        <RowList label="Top artists" className={dimWhile(q.isPlaceholderData)}>
+        <RowList label="Top artists" actions className={cx(RANK_W, dimWhile(q.isPlaceholderData))}>
           {items.map((a, i) => (
             <ArtistRow key={a.artist} artist={a} rank={i + 1} value={fmtHours(a.hours)} share={desktop ? a.hours / max : undefined} narrowMeter />
           ))}
@@ -392,7 +395,7 @@ function TopSongs({ range, count }: { range: Range; count?: number }) {
       ) : !q.data ? (
         <RowSkeleton rows={5} rank />
       ) : (
-        <RowList label="Top songs" className={dimWhile(q.isPlaceholderData)}>
+        <RowList label="Top songs" className={cx(RANK_W, dimWhile(q.isPlaceholderData))}>
           {items.map((s, i) => (
             <TrackRow key={s.songKey} song={s} rank={i + 1} value={fmtHours(s.hours)} share={desktop ? s.hours / max : undefined} narrowMeter />
           ))}
@@ -413,27 +416,16 @@ function OnThisDay() {
       ) : !q.data ? (
         <RowSkeleton rows={3} />
       ) : (
-        <ol className="flex flex-col">
+        <RowList label="On this day" actions className={RANK_W}>
           {q.data.years.slice(0, 3).map((y) => {
             const top = y.topTracks[0];
-            return (
-              <li key={y.year}>
-                <AppLink
-                  to={top ? songPath(top.songKey) : "/plays"}
-                  className="-mx-2 flex min-h-(--row-h) items-center gap-3 rounded-md px-2 transition-colors duration-150 hover:bg-fill"
-                >
-                  <span className="w-10 shrink-0 text-secondary tabular">{y.year}</span>
-                  {top && <Artwork src={top.albumArtUrl} kind="song" box={32} className="phone:size-10" />}
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{top?.name ?? "Listening"}</span>
-                    <span className="truncate text-caption text-secondary">{top?.artist}</span>
-                  </span>
-                  <span className="shrink-0 text-secondary tabular">{fmtHours(y.hours)}</span>
-                </AppLink>
-              </li>
+            return top ? (
+              <TrackRow key={y.year} song={top} rank={y.year} value={fmtHours(y.hours)} />
+            ) : (
+              <Row key={y.year} to="/plays" title="Listening" art={{ src: null, kind: "song" }} rank={y.year} value={fmtHours(y.hours)} />
             );
           })}
-        </ol>
+        </RowList>
       )}
     </Column>
   );

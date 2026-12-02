@@ -31,7 +31,7 @@ export function Delta({ value }: { value: number }) {
 function Figure({ item }: { item: StatItem<string> }) {
   return (
     <>
-      <span className="text-caption font-medium text-secondary">{item.label}</span>
+      <span className="mb-auto text-caption font-medium text-secondary">{item.label}</span>
       <span className="flex items-baseline gap-1.5">
         <AnimatedNumber value={item.value} className="font-display text-figure text-primary" />
         {item.unit && <span className="text-body-sm leading-none text-secondary">{item.unit}</span>}

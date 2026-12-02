@@ -11,10 +11,14 @@ import { PlayIcon } from "./icons";
 import { Skeleton } from "./Skeleton";
 import { SongContext, SongMenu, type SongRef } from "./SongMenu";
 
-/** A ranked or plain list of rows separated by hairlines. */
-export function RowList({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
+/**
+ * A ranked or plain list of rows separated by hairlines. Without a mouse a song row shows its menu after the figure;
+ * a row with no song in the same list keeps that space empty, so figures end at one edge. `actions` does the same
+ * for a list with no songs that stands beside one with songs (Home's three columns).
+ */
+export function RowList({ children, label, actions, className }: { children: ReactNode; label?: string; actions?: boolean; className?: string }) {
   return (
-    <ol aria-label={label} className={cx("@container flex flex-col", className)}>
+    <ol aria-label={label} data-actions={actions || undefined} className={cx("group/list @container flex flex-col", className)}>
       {children}
     </ol>
   );
@@ -28,8 +32,8 @@ type RowProps = {
   art: { src: string | null | undefined; kind: ArtKind };
   rank?: number;
   value?: ReactNode;
-  /** A figure column wide enough for a caption under the figure. */
-  wideValue?: boolean;
+  /** A figure column wide enough for a caption under the figure, or for a figure with its unit; `"sm"` from 640px only, where the unit shows. */
+  wideValue?: boolean | "sm";
   /** Share of the top row, 0 to 1; draws the dither meter when the list is 512px or wider. */
   share?: number;
   /** A shorter meter, shown from 240px: for lists in narrow columns (Home's three). */
@@ -44,8 +48,12 @@ type RowProps = {
  * a right-aligned tabular figure, and hover actions (play, menu) for songs. Whole row is the link.
  */
 /** With a mouse the song actions sit over the figure while they show, so hidden actions take no width from the title. */
-const HIDE_ON_ACTIONS =
+export const HIDE_ON_ACTIONS =
   "md:transition-opacity md:duration-150 md:group-hover:opacity-0 md:can-hover:group-focus-within:opacity-0 md:can-hover:group-has-[[data-open]]:opacity-0";
+
+/** The width the song actions take after the figure without a mouse: the menu on a phone, play and the menu from `md`. */
+const ACTION_SLOT =
+  "hidden w-(--control-h-sm) shrink-0 md:w-[calc(var(--control-h-sm)*2)] group-data-actions/list:block group-has-[[data-song-actions]]/list:block md:can-hover:hidden!";
 
 export function Row({ to, title, subtitle, art, rank, value, wideValue, share, narrowMeter, song, style }: RowProps) {
   const playback = usePlayback();
@@ -61,10 +69,12 @@ export function Row({ to, title, subtitle, art, rank, value, wideValue, share, n
       </span>
       {share !== undefined && <DitherMeter share={share} className={cx("pointer-events-none hidden shrink-0", narrowMeter ? "w-10 @[15rem]:block" : "w-24 @lg:block")} />}
       {value !== undefined && (
-        <span className={cx("pointer-events-none shrink-0 text-right text-secondary tabular", wideValue ? "w-28" : "w-16", song && actionsOver && HIDE_ON_ACTIONS)}>{value}</span>
+        <span className={cx("pointer-events-none shrink-0 text-right text-secondary tabular", wideValue === "sm" ? "w-16 sm:w-28" : wideValue ? "w-28" : "w-16", song && actionsOver && HIDE_ON_ACTIONS)}>{value}</span>
       )}
+      {!song && value !== undefined && <span aria-hidden className={ACTION_SLOT} />}
       {song && (
         <span
+          data-song-actions
           className={cx(
             "flex shrink-0 items-center md:transition-opacity md:duration-150 md:can-hover:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:group-has-[[data-open]]:opacity-100",
             actionsOver ? "relative md:can-hover:absolute md:can-hover:top-1/2 md:can-hover:right-2 md:can-hover:-translate-y-1/2" : "relative",
@@ -90,7 +100,23 @@ export function Row({ to, title, subtitle, art, rank, value, wideValue, share, n
   );
 }
 
-export function TrackRow({ song, rank, value, share, narrowMeter, style }: { song: Song; rank?: number; value?: ReactNode; share?: number; narrowMeter?: boolean; style?: CSSProperties }) {
+export function TrackRow({
+  song,
+  rank,
+  value,
+  wideValue,
+  share,
+  narrowMeter,
+  style,
+}: {
+  song: Song;
+  rank?: number;
+  value?: ReactNode;
+  wideValue?: boolean | "sm";
+  share?: number;
+  narrowMeter?: boolean;
+  style?: CSSProperties;
+}) {
   return (
     <Row
       to={songPath(song.songKey)}
@@ -99,6 +125,7 @@ export function TrackRow({ song, rank, value, share, narrowMeter, style }: { son
       art={{ src: song.albumArtUrl, kind: "song" }}
       rank={rank}
       value={value}
+      wideValue={wideValue}
       share={share}
       narrowMeter={narrowMeter}
       style={style}

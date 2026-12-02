@@ -115,7 +115,7 @@ function MonthFinds({ months }: { months: MonthDiscovery[] }) {
             {q.data.artists.length === 0 ? (
               <EmptyState size="inline" title="No new artists that month" />
             ) : (
-              <RowList label={`New artists, ${fmtMonthLong(month)}`}>
+              <RowList label={`New artists, ${fmtMonthLong(month)}`} actions>
                 {q.data.artists.map((a) => (
                   <Row
                     key={a.artist}

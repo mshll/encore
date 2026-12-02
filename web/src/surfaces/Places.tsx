@@ -28,11 +28,11 @@ function TripDetail({ trip }: { trip: Trip }) {
   return (
     <div className="flex flex-col gap-6 pt-2 pb-6">
       {trip.countries.length > 1 && (
-        <div className="flex max-w-md min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <h3 className="font-medium text-secondary">Countries</h3>
           <ul className="flex flex-col">
             {trip.countries.map((c) => (
-              <li key={c.country} className="grid h-(--row-h-compact) grid-cols-[minmax(0,1fr)_minmax(0,5rem)_5.5rem] items-center gap-3">
+              <li key={c.country} className="grid h-(--row-h-compact) grid-cols-[minmax(0,1fr)_minmax(0,6rem)_5.5rem] items-center gap-3">
                 <span className="truncate">{countryName(c.country)}</span>
                 <RateMeter rate={c.plays / trip.plays} />
                 <span className="text-right text-secondary tabular">{fmtCompact(c.plays)} {c.plays === 1 ? "play" : "plays"}</span>

@@ -63,7 +63,7 @@ function Albums({ artist, albums }: { artist: string; albums: ArtistData["albums
   return (
     <Section title="Albums">
       <div className="flex flex-col gap-2">
-        <RowList label="Albums">
+        <RowList label="Albums" actions>
           {shown.map((a) => (
             <Row
               key={a.album}
