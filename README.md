@@ -26,7 +26,7 @@ One instance serves one person. Your data stays in a single SQLite file on your 
 **Playlists**
 
 - One list of every playlist encore makes, each on the same page: how it fills, its songs, its changes, Play.
-- Private playlists encore keeps refilling: Weekly picks, Forgotten favourites, Most played lately, New from your artists, This month in past years, This year so far (which becomes that year's playlist when the year ends), and Right now (what you play at this hour on this weekday). Each can be seen and played in encore; Keep in Spotify adds it to your account; Freeze keeps its songs until you refresh it. Only Weekly picks needs an AI provider.
+- Private playlists encore keeps refilling: Weekly picks, Forgotten favourites, Most played lately, New from your artists, This month in past years, This year so far (which becomes that year's playlist when the year ends), and Right now (what you play at this hour). Each can be seen and played in encore; Keep in Spotify adds it to your account; Freeze keeps its songs until you refresh it. Only Weekly picks needs an AI provider.
 - Build from rules: your own playlist from a rule (where the songs come from, filters on listens, dates, artists and release years, order, size, songs per artist, refresh), with a live preview. Sets and the playlists saved from recaps sit in the same list.
 
 **Upkeep**

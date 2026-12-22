@@ -33,7 +33,7 @@ export const NOTHING_YET: Record<LivingKind, string> = {
   "new-releases": "Songs appear here when an artist you play releases something new.",
   "this-month": "Songs you played this month in an earlier year appear here.",
   "this-year": "Songs you play at least twice this year appear here.",
-  "right-now": "Songs you play at least twice on this weekday at this time of day appear here.",
+  "right-now": "Songs you’ve played at this time of day appear here.",
 };
 
 export type Gate = LivingList["spotify"];

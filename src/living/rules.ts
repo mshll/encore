@@ -37,7 +37,8 @@ const sourceSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("liked") }),
 ]);
 
-export const RULE_SORTS = ["source", "listens", "recent", "first-played", "keepers", "shuffle"] as const;
+/** `favourites` ranks by affinity (`src/analytics/affinity.ts`): what the owner comes back to. */
+export const RULE_SORTS = ["source", "favourites", "listens", "recent", "first-played", "keepers", "shuffle"] as const;
 export const USER_SCHEDULES = ["daily", "weekly", "monthly"] as const;
 export const RULE_LIMIT = 100;
 
@@ -72,8 +73,8 @@ export type When = z.infer<typeof when>;
 /** Refreshed once per local day, week (from Monday), month or three-hour window, or when the source changes. `yearly-weekly`: each week, and when the year turns. */
 export type LivingSchedule = (typeof USER_SCHEDULES)[number] | "yearly-weekly" | "picks" | "releases" | "window";
 
-/** The weekday and three-hour window the refresh falls in. Built-in only. */
-export type CurrentMoment = { type: "moment"; weekdays: "today"; hours: "now" };
+/** The three-hour window the refresh falls in. Built-in only. */
+export type CurrentMoment = { type: "moment"; weekdays: number[]; hours: "now" };
 export type RuleSource = z.infer<typeof sourceSchema> | CurrentMoment;
 
 /** Most listens, then the song key: the older tie-break two built-ins keep. */

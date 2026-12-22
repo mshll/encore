@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, max, ne, sql, type SQL } from "drizzle-orm";
+import { affinities, favouritesWithin } from "../analytics/affinity";
 import { FINISHED, MUSIC, musicWhere, songStatsSql, type SongRow } from "../analytics/common";
 import type { Db } from "../db/client";
 import { picks, releases, releaseTracks, type LivingTrack } from "../db/schema";
@@ -25,11 +26,10 @@ const NO_STATS: Stats = { listens: 0, ms: 0, through: 0, known: 0, firstTs: null
 
 export const dayBefore = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 
-/** The local weekday and three-hour window a time falls in. */
-export function momentOf(ts: number, timezone: string): { weekday: number; from: number; to: number } {
-  const t = localTime(ts, timezone);
-  const from = Math.floor(t.hour / WINDOW_HOURS) * WINDOW_HOURS;
-  return { weekday: t.weekday, from, to: from + WINDOW_HOURS };
+/** The three-hour local window a time falls in. */
+export function hoursOf(ts: number, timezone: string): { from: number; to: number } {
+  const from = Math.floor(localTime(ts, timezone).hour / WINDOW_HOURS) * WINDOW_HOURS;
+  return { from, to: from + WINDOW_HOURS };
 }
 
 function statsSql(where: SQL): SQL {
@@ -75,13 +75,11 @@ function windowWhere(window: RuleWindow, ctx: BuildContext): SQL {
 }
 
 function momentWhere(source: Extract<RuleSource, { type: "moment" }>, ctx: BuildContext): SQL {
-  const now = momentOf(ctx.now, ctx.timezone);
-  const weekdays = source.weekdays === "today" ? [now.weekday] : source.weekdays;
-  const hours = source.hours === "now" ? now : source.hours;
+  const hours = source.hours === "now" ? hoursOf(ctx.now, ctx.timezone) : source.hours;
   return musicWhere(
     {},
     sql`p.weekday in (${sql.join(
-      weekdays.map((d) => sql`${d}`),
+      source.weekdays.map((d) => sql`${d}`),
       sql`, `,
     )})`,
     sql`p.hour >= ${hours.from} and p.hour < ${hours.to}`,
@@ -185,13 +183,21 @@ function matches(c: Candidate, f: RuleFilters, ctx: BuildContext): boolean {
 /** SQLite orders text by its UTF-8 bytes; the JS string order differs past the Basic Multilingual Plane. */
 const byKey = (a: Candidate, b: Candidate) => Buffer.compare(Buffer.from(a.songKey), Buffer.from(b.songKey));
 const byListens = (a: Candidate, b: Candidate) => b.listens - a.listens || b.ms - a.ms || byKey(a, b);
-const ORDER: Record<Exclude<BuiltinSort, "source" | "shuffle">, (a: Candidate, b: Candidate) => number> = {
+const ORDER: Record<Exclude<BuiltinSort, "source" | "shuffle" | "favourites">, (a: Candidate, b: Candidate) => number> = {
   listens: byListens,
   "listens-by-key": (a, b) => b.listens - a.listens || byKey(a, b),
   recent: (a, b) => (b.lastTs ?? -Infinity) - (a.lastTs ?? -Infinity) || byKey(a, b),
   "first-played": (a, b) => (a.firstTs ?? Infinity) - (b.firstTs ?? Infinity) || byKey(a, b),
   keepers: (a, b) => b.through - a.through || byListens(a, b),
 };
+
+/** What the owner comes back to first (`AFFINITY`). In a moment, songs played mostly then go before songs played at any time. */
+function byFavourite(db: Db, source: RuleSource, songs: Candidate[]): (a: Candidate, b: Candidate) => number {
+  const affinity = affinities(db);
+  const within = source.type === "moment" ? favouritesWithin(songs, affinity) : null;
+  const score = (c: Candidate) => (within ? within.get(c.songKey) : affinity.get(c.songKey)?.score) ?? 0;
+  return (a, b) => score(b) - score(a) || byListens(a, b);
+}
 
 function seededRandom(seed: string): () => number {
   let h = 2166136261;
@@ -203,7 +209,7 @@ function seededRandom(seed: string): () => number {
   };
 }
 
-function sorted(songs: Candidate[], sort: BuiltinSort, seed: string): Candidate[] {
+function sorted(songs: Candidate[], sort: Exclude<BuiltinSort, "favourites">, seed: string): Candidate[] {
   if (sort === "source") return songs;
   if (sort !== "shuffle") return [...songs].sort(ORDER[sort]);
   const random = seededRandom(seed);
@@ -230,12 +236,14 @@ function capPerArtist(songs: Candidate[], cap: number | undefined): Candidate[] 
 export function buildRule(db: Db, rule: Rule, ctx: BuildContext): LivingTrack[] {
   const blocked = blockedSets(db);
   const seen = new Set<string>();
-  const songs = sourceSongs(db, rule.source, ctx).filter((s) => {
+  const source = sourceSongs(db, rule.source, ctx);
+  const songs = source.filter((s) => {
     if (seen.has(s.songKey)) return false;
     seen.add(s.songKey);
     return !isBlocked(blocked, s.songKey, [s.artist]) && matches(s, rule.filters, ctx);
   });
-  return capPerArtist(sorted(songs, rule.sort, ctx.seed ?? ""), rule.perArtist)
+  const ranked = rule.sort === "favourites" ? songs.sort(byFavourite(db, rule.source, source)) : sorted(songs, rule.sort, ctx.seed ?? "");
+  return capPerArtist(ranked, rule.perArtist)
     .slice(0, CANDIDATES)
     .map((s) => ({ uri: s.uri, songKey: s.songKey, name: s.name, artist: s.artist, album: s.album, albumArtUrl: s.albumArtUrl }));
 }

@@ -27,16 +27,16 @@ export const STANDING_WORDS: Record<Standing, string> = {
   light: "heard a few times",
 };
 
-export type Affinity = { score: number; listenDays: number; chosen: number; saved: boolean; playlists: number; standing: Standing };
+export type Affinity = { score: number; listens: number; listenDays: number; chosen: number; saved: boolean; playlists: number; standing: Standing };
 
-export const NO_AFFINITY: Affinity = { score: 0, listenDays: 0, chosen: 0, saved: false, playlists: 0, standing: "light" };
+export const NO_AFFINITY: Affinity = { score: 0, listens: 0, listenDays: 0, chosen: 0, saved: false, playlists: 0, standing: "light" };
 
 const DAY_MS = 86_400_000;
 
 /** Affinity by song key, as of the latest listen, so the same data always gives the same scores. */
 export function affinities(db: Db): Map<string, Affinity> {
-  const days = db.all<{ song_key: string; ts: number; chosen: number }>(sql`
-    select t.song_key, max(p.ts) as ts, coalesce(sum(${START_KIND} = 'chosen'), 0) as chosen
+  const days = db.all<{ song_key: string; ts: number; listens: number; chosen: number }>(sql`
+    select t.song_key, max(p.ts) as ts, count(*) as listens, coalesce(sum(${START_KIND} = 'chosen'), 0) as chosen
     from ${MUSIC} where ${musicWhere({}, LISTEN)} group by t.song_key, p.day`);
   const saved = db.all<{ song_key: string }>(sql`select distinct t.song_key from saved_tracks s join tracks t on t.uri = s.uri`);
   const listed = db.all<{ song_key: string; playlists: number }>(sql`
@@ -54,6 +54,7 @@ export function affinities(db: Db): Map<string, Affinity> {
   const decay = (ts: number, halfLife: number) => 2 ** (-(asOf - ts) / DAY_MS / halfLife);
   for (const d of days) {
     const song = of(d.song_key);
+    song.listens += d.listens;
     song.listenDays++;
     song.chosen += d.chosen;
     song.score += decay(d.ts, AFFINITY.halfLifeDays) + d.chosen * decay(d.ts, AFFINITY.chosenHalfLifeDays);
@@ -88,13 +89,16 @@ export type ListenTimes = { listens: number; hourBucket: Partial<Record<HourBuck
 /** Listens a song is assumed to have at the owner's usual times, so a song heard twice at night is not a night song. */
 const PRIOR_LISTENS = 12;
 
+/** The share of a song's listens that fall in some part of the owner's time, leaning on the usual share while it has few. */
+const shareWithin = (within: number, listens: number, usual: number) => (within + PRIOR_LISTENS * usual) / (listens + PRIOR_LISTENS);
+
 type Share = { song: number; usual: number };
 
 function momentShares(song: ListenTimes, all: ListenTimes, moment: Moment): Share[] {
   if (all.listens === 0) return [];
   const share = (inSong: number, inAll: number): Share => {
     const usual = inAll / all.listens;
-    return { song: (inSong + PRIOR_LISTENS * usual) / (song.listens + PRIOR_LISTENS), usual };
+    return { song: shareWithin(inSong, song.listens, usual), usual };
   };
   return [
     ...(moment.hourBucket ? [share(song.hourBucket[moment.hourBucket] ?? 0, all.hourBucket[moment.hourBucket] ?? 0)] : []),
@@ -108,6 +112,21 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 export function momentScore(song: ListenTimes & { affinity: Affinity }, all: ListenTimes, moment: Moment): number {
   const shares = momentShares(song, all, moment);
   return shares.length ? song.affinity.score * mean(shares.map((s) => 0.5 + s.song)) : song.affinity.score;
+}
+
+/**
+ * Scores songs heard at some hours or weekdays: affinity times the share of each song's listens that fall then. The full
+ * share, not the softer weight of `momentScore`, so that a list made for one time of day differs from the next.
+ */
+export function favouritesWithin(songs: { songKey: string; listens: number }[], affinity: Map<string, Affinity>): Map<string, number> {
+  const all = affinity.values().reduce((sum, a) => sum + a.listens, 0);
+  const usual = all ? songs.reduce((sum, s) => sum + s.listens, 0) / all : 0;
+  return new Map(
+    songs.map((s) => {
+      const { score, listens } = affinity.get(s.songKey) ?? NO_AFFINITY;
+      return [s.songKey, score * shareWithin(s.listens, listens, usual)];
+    }),
+  );
 }
 
 /** How well a song suits a moment, 0 to 1: 0.5 is as often as the owner listens then, 1 is at least twice as often. */
