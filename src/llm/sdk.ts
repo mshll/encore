@@ -88,6 +88,7 @@ function instructions(system: string[], provider: AiProvider): SystemModelMessag
 
 function stopReason(unified: string | undefined, raw: string | undefined, toolCalls: number): StopReason {
   if (unified === "content-filter" || raw === "refusal") return "refusal";
+  if (raw === "schema_enforcement_failed") return "schema_failed";
   if (unified === "length") return "max_tokens";
   if (toolCalls > 0) return "tool_calls";
   if (raw === "pause_turn") return "pause";

@@ -18,7 +18,7 @@ export function usage(partial: Partial<Usage> = {}): Usage {
 
 /** A model reply. The stop reason defaults to tool_calls when the reply calls a tool, else end. */
 export function message(content: Part[], stop?: StopReason, extra: Partial<LlmReply> = {}): LlmReply {
-  return { content, stopReason: stop ?? (content.some((p) => p.type === "tool_call") ? "tool_calls" : "end"), usage: usage(), model: "claude-opus-5-5", ...extra };
+  return { content, stopReason: stop ?? (content.some((p) => p.type === "tool_call") ? "tool_calls" : "end"), usage: usage(), model: "claude-opus-5-6", ...extra };
 }
 
 export const text = (t: string): TextPart => ({ type: "text", text: t });

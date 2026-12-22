@@ -18,8 +18,11 @@ export type ChatMessage = UserMessage | AssistantMessage;
 
 export type ToolSpec = { name: string; description: string; inputSchema: Record<string, unknown>; strict?: boolean };
 
-/** `pause`: the provider stopped a long server-side turn (web searches) early; sending the conversation back continues it. */
-export type StopReason = "end" | "tool_calls" | "max_tokens" | "refusal" | "pause" | "other";
+/**
+ * `pause`: the provider stopped a long server-side turn (web searches) early; sending the conversation back continues it.
+ * `schema_failed`: the reply never matched the schema it was held to, so its text and tool calls are cut off and must not be used.
+ */
+export type StopReason = "end" | "tool_calls" | "max_tokens" | "refusal" | "pause" | "schema_failed" | "other";
 
 export type Usage = { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; webSearches: number };
 

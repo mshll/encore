@@ -45,7 +45,7 @@ All env values are validated at boot (the process exits on invalid values). See 
 | `MCP_TOKEN` | unset | Min 24 chars. Bearer token for `/mcp`, for clients that can send a header (Claude Code, scripts) |
 | `MCP_OAUTH` | `false` | OAuth sign-in for `/mcp`, for claude.ai custom connectors and other clients that cannot send a fixed token. `/mcp` is on when `MCP_TOKEN` is set or this is `true`; either way the other keeps working |
 | `AI_PROVIDER` | `anthropic` | `anthropic`, `openai`, `google` or `openai-compatible` (OpenRouter, Groq, Mistral, Ollama, LM Studio and other servers with an OpenAI-style chat API). Without a usable provider the AI features return `503 llm_not_configured` and the rest of encore works as before |
-| `AI_MODEL` | per provider | Any model id the provider serves. Defaults: `claude-opus-5-5`, `gpt-6.2-sol`, `gemini-4-carbon`; an OpenAI-compatible server has no default and needs one |
+| `AI_MODEL` | per provider | Any model id the provider serves. Defaults: `claude-opus-5-6`, `gpt-6.2-sol`, `gemini-4-carbon`; an OpenAI-compatible server has no default and needs one |
 | `AI_API_KEY` | unset | Secret. The provider's API key. Optional for an OpenAI-compatible server that needs none (a local Ollama or LM Studio) |
 | `AI_BASE_URL` | unset | OpenAI-compatible only: the server's API address, for example `http://localhost:11434/v1` |
 | `AI_INPUT_PRICE`, `AI_OUTPUT_PRICE` | unset | USD per million input and output tokens, for a model encore has no price for. Both are needed. Without them an unknown model is charged at its provider's highest known rate, and an OpenAI-compatible model counts as free (its tokens are still recorded) |

@@ -195,8 +195,8 @@ describe("settings actions", () => {
       saved: settings.get().llm.ai.apiKey,
       ledger: db.select().from(llmCalls).all().map((c) => c.feature),
     }).toEqual({
-      good: { valid: true, provider: "anthropic", model: "claude-opus-5-5" },
-      bad: { valid: false, provider: "anthropic", model: "claude-opus-5-5", message: "The API key was rejected" },
+      good: { valid: true, provider: "anthropic", model: "claude-opus-5-6" },
+      bad: { valid: false, provider: "anthropic", model: "claude-opus-5-6", message: "The API key was rejected" },
       seen: [CLAUDE_KEY, "sk-wrong"],
       saved: undefined,
       ledger: ["verify"],

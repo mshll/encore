@@ -6,20 +6,20 @@ import { LlmAbortedError, LlmProviderError } from "../src/llm/errors";
 import { sdkTransport, type SdkProvider } from "../src/llm/sdk";
 import type { LlmRequest } from "../src/llm/types";
 
-const finish = (unified: "stop" | "tool-calls" | "length", raw: string, cacheRead = 0): LanguageModelV4StreamPart => ({
+const finish = (unified: "stop" | "tool-calls" | "length" | "error", raw: string, cacheRead = 0): LanguageModelV4StreamPart => ({
   type: "finish",
   finishReason: { unified, raw },
   usage: { inputTokens: { total: 1200 + cacheRead, noCache: 1200, cacheRead, cacheWrite: 0 }, outputTokens: { total: 80, text: 80, reasoning: 0 } },
 });
 
 function mock(...turns: LanguageModelV4StreamPart[][]) {
-  return new MockLanguageModelV4({ modelId: "claude-opus-5-5", doStream: turns.map((chunks) => ({ stream: simulateReadableStream({ chunks }) })) });
+  return new MockLanguageModelV4({ modelId: "claude-opus-5-6", doStream: turns.map((chunks) => ({ stream: simulateReadableStream({ chunks }) })) });
 }
 
 const provider = (model: MockLanguageModelV4, id: SdkProvider["id"] = "anthropic"): SdkProvider => ({ id, model: () => model, webSearch: () => ({}) });
 
 const request = (extra: Partial<LlmRequest> = {}): LlmRequest => ({
-  model: "claude-opus-5-5",
+  model: "claude-opus-5-6",
   system: ["rules", "profile"],
   messages: [{ role: "user", content: "q" }],
   tools: [{ name: "echo", description: "Echo", inputSchema: { type: "object", properties: { v: { type: "string" } }, required: ["v"], additionalProperties: false } }],
@@ -81,7 +81,7 @@ describe("AI SDK transport", () => {
 
   test("tool results go back as tool messages, and the provider's own turn is replayed for the same model", async () => {
     const model = mock([finish("stop", "end_turn")]);
-    const native = { provider: "anthropic" as const, model: "claude-opus-5-5", messages: [{ role: "assistant", content: [{ type: "tool-call", toolCallId: "c1", toolName: "echo", input: { v: "x" } }] }] };
+    const native = { provider: "anthropic" as const, model: "claude-opus-5-6", messages: [{ role: "assistant", content: [{ type: "tool-call", toolCallId: "c1", toolName: "echo", input: { v: "x" } }] }] };
 
     await sdkTransport(provider(model))(
       request({
@@ -100,6 +100,14 @@ describe("AI SDK transport", () => {
       ["assistant", "tool-call"],
       ["tool", "tool-result"],
     ]);
+  });
+
+  test("a strict tool call cut off by schema enforcement is not reported as a tool call to run", async () => {
+    const model = mock([{ type: "tool-call", toolCallId: "c1", toolName: "echo", input: '{"v":"x"}' }, finish("error", "schema_enforcement_failed")]);
+
+    const reply = await sdkTransport(provider(model))(request(), () => {});
+
+    expect(reply.stopReason).toBe("schema_failed");
   });
 
   test("a JSON schema becomes the model's structured output format", async () => {
@@ -123,7 +131,7 @@ describe("AI SDK transport", () => {
 
     expect({ aborted: failure instanceof LlmAbortedError, reported }).toEqual({
       aborted: true,
-      reported: [{ usage: { inputTokens: 1200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 }, modelId: "claude-opus-5-5" }],
+      reported: [{ usage: { inputTokens: 1200, outputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0 }, modelId: "claude-opus-5-6" }],
     });
   });
 

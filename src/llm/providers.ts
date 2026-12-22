@@ -16,8 +16,9 @@ const anthropic = (input: number, output: number, cacheRead: number, cacheWrite:
 const openai = (input: number, output: number, cacheRead: number): KnownModel => ({ provider: "openai", price: perMTok(input, output, cacheRead) });
 const google = (input: number, output: number, cacheRead: number): KnownModel => ({ provider: "google", price: perMTok(input, output, cacheRead) });
 
-/** List prices, standard tier, prompts under each provider's long-context threshold. Checked 2026-11-18. */
+/** List prices, standard tier, prompts under each provider's long-context threshold. Checked 2026-12-22. */
 export const KNOWN_MODELS: Record<string, KnownModel> = {
+  "claude-opus-5-6": anthropic(4, 20, 0.2, 5),
   "claude-opus-5-5": anthropic(4, 20, 0.2, 5),
   "claude-opus-5": anthropic(5, 25, 0.5, 6.25),
   "claude-opus-4-8": anthropic(5, 25, 0.5, 6.25),
@@ -45,7 +46,7 @@ export const KNOWN_MODELS: Record<string, KnownModel> = {
 };
 
 export const DEFAULT_MODELS: Record<AiProvider, string | null> = {
-  anthropic: "claude-opus-5-5",
+  anthropic: "claude-opus-5-6",
   openai: "gpt-6.2-sol",
   google: "gemini-4-carbon",
   "openai-compatible": null,

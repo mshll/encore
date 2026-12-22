@@ -191,9 +191,9 @@ Artist rows (top artists, eras, skips, search, the artist page, the overview's `
   "plays": { "plays": 39821, "music": 39338, "api": 10, "live": 152 },
   "live": { "watch": { "lastRunAt": "...", "...": "same shape as poll" }, "radar": { "...": "..." }, "library": { "...": "..." }, "living": { "...": "..." } },
   "integrations": { "discord": false, "mcp": true },
-  "ai": { "configured": true, "provider": "anthropic", "model": "claude-opus-5-5", "webSearch": true },
+  "ai": { "configured": true, "provider": "anthropic", "model": "claude-opus-5-6", "webSearch": true },
   "llm": {
-    "configured": true, "model": "claude-opus-5-5", "month": "2026-11",
+    "configured": true, "model": "claude-opus-5-6", "month": "2026-11",
     "spentUsd": 1.18, "capUsd": 100, "remainingUsd": 98.82, "exhausted": false,
     "byFeature": [{ "feature": "picks", "calls": 6, "usd": 0.64 }],
     "jobs": { "picks": { "lastRunAt": "...", "lastSuccessAt": "...", "lastError": null, "lastResult": { "week": "2026-11-09", "picks": 5 } },
@@ -1881,7 +1881,7 @@ The cached note, or `404` if none yet. Never calls Claude.
 ```json
 { "songKey": "woods|mac miller", "uri": "spotify:track:...", "name": "Woods", "artist": "Mac Miller",
   "albumArtUrl": "https://i.scdn.co/image/...", "artistImageUrl": "https://i.scdn.co/image/...",
-  "text": "...", "sources": [{ "url": "https://...", "title": "..." }], "model": "claude-opus-5-5",
+  "text": "...", "sources": [{ "url": "https://...", "title": "..." }], "model": "claude-opus-5-6",
   "createdAt": "...", "cached": false }
 ```
 
@@ -1982,17 +1982,17 @@ Params `month` (`YYYY-MM`, default current local month), `limit` (1-500, default
 {
   "month": "2026-11",
   "byFeature": [{ "feature": "picks", "calls": 6, "usd": 0.6399, "inputTokens": 21000, "outputTokens": 9000, "cacheReadTokens": 160000, "cacheWriteTokens": 30000, "webSearches": 12 }],
-  "recent": [{ "id": 12, "ts": "...", "feature": "picks", "ref": "week:2026-11-09", "requestedModel": "claude-opus-5-5", "model": "claude-opus-5-5",
+  "recent": [{ "id": 12, "ts": "...", "feature": "picks", "ref": "week:2026-11-09", "requestedModel": "claude-opus-5-6", "model": "claude-opus-5-6",
                "inputTokens": 3000, "outputTokens": 1500, "cacheReadTokens": 30000, "cacheWriteTokens": 0, "webSearches": 3,
                "usd": 0.072, "stopReason": "tool_calls", "durationMs": 21000 }],
   "budget": { "month": "2026-11", "spentUsd": 1.18, "capUsd": 100, "remainingUsd": 98.82, "exhausted": false },
   "provider": "anthropic",
-  "model": "claude-opus-5-5",
+  "model": "claude-opus-5-6",
   "price": { "source": "known", "perMTok": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 } },
-  "pricesPerMTok": { "claude-opus-5-5": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 } },
+  "pricesPerMTok": { "claude-opus-5-6": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 } },
   "webSearchPerRequest": 0.01,
-  "defaultModels": { "anthropic": "claude-opus-5-5", "openai": "gpt-6.2-sol", "google": "gemini-4-carbon", "openai-compatible": null },
-  "knownModels": { "anthropic": ["claude-opus-5-5", "..."], "openai": ["gpt-6.2-sol", "..."], "google": ["gemini-4-carbon", "..."], "openai-compatible": [] }
+  "defaultModels": { "anthropic": "claude-opus-5-6", "openai": "gpt-6.2-sol", "google": "gemini-4-carbon", "openai-compatible": null },
+  "knownModels": { "anthropic": ["claude-opus-5-6", "..."], "openai": ["gpt-6.2-sol", "..."], "google": ["gemini-4-carbon", "..."], "openai-compatible": [] }
 }
 ```
 

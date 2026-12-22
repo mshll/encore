@@ -110,7 +110,7 @@ describe("chat routing", () => {
 
   test("the router reads the task through the AI SDK's structured output", async () => {
     const model = new MockLanguageModelV4({
-      modelId: "claude-opus-5-5",
+      modelId: "claude-opus-5-6",
       doStream: [
         {
           stream: simulateReadableStream({
@@ -229,7 +229,7 @@ describe("budget and cancel", () => {
 
   test("cancelling a chat run stops it and still records what the provider billed", async () => {
     const transport: LlmTransport = async (_request, _onText, signal, onUsage) => {
-      onUsage?.(usage({ inputTokens: 420 }), "claude-opus-5-5");
+      onUsage?.(usage({ inputTokens: 420 }), "claude-opus-5-6");
       await new Promise((resolve) => signal?.addEventListener("abort", resolve));
       throw new Error("aborted");
     };

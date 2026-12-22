@@ -13,20 +13,20 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.106",
-    "@ai-sdk/google": "4.0.122",
-    "@ai-sdk/openai": "4.0.121",
-    "@ai-sdk/openai-compatible": "3.0.93",
+    "@ai-sdk/anthropic": "4.0.127",
+    "@ai-sdk/google": "4.0.148",
+    "@ai-sdk/openai": "4.0.143",
+    "@ai-sdk/openai-compatible": "3.0.111",
     "@modelcontextprotocol/server": "^2.4.0",
     "@napi-rs/canvas": "^1.1.1",
     "@simplewebauthn/server": "^14.1.0",
-    "ai": "7.0.176",
+    "ai": "7.1.17",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.18",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@ai-sdk/provider": "4.0.39",
+    "@ai-sdk/provider": "4.0.43",
     "@types/bun": "^1.4.4",
     "drizzle-kit": "^0.31.11",
     "typescript": "^7.0.2"

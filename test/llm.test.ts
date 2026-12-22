@@ -4,7 +4,7 @@ import { z } from "zod";
 import { runAgent, tool, ToolError } from "../src/llm/agent";
 import { Llm } from "../src/llm/client";
 import { callCost } from "../src/llm/cost";
-import { LlmAbortedError, LlmBudgetExceededError, LlmNotConfiguredError, LlmPriceRequiredError, LlmProviderError, LlmRefusalError, LlmTruncatedError } from "../src/llm/errors";
+import { LlmAbortedError, LlmBudgetExceededError, LlmIncompleteError, LlmNotConfiguredError, LlmPriceRequiredError, LlmProviderError, LlmRefusalError, LlmTruncatedError } from "../src/llm/errors";
 import { budgetStatus, monthSpend, spendByFeature } from "../src/llm/ledger";
 import { KNOWN_MODELS, priceFor } from "../src/llm/providers";
 import { sdkConnect } from "../src/llm/sdk";
@@ -14,16 +14,36 @@ import { featureCtx, message, scripted, text, toolCall, toolUse, usage } from ".
 
 const callInput = { feature: "ask" as const, system: ["s"], messages: [{ role: "user" as const, content: "q" }], effort: "low" as const, maxTokens: 100 };
 
+describe("a reply that never matched its schema", () => {
+  const cutOff = () => message([toolUse("save", { v: "x" })], "schema_failed");
+  const save = (saved: string[]) => tool({ name: "save", description: "Save", strict: true, terminal: true, schema: z.strictObject({ v: z.string() }), run: ({ v }) => (saved.push(v), { accepted: true }) });
+  const run = async (...replies: ReturnType<typeof message>[]) => {
+    const saved: string[] = [];
+    const fake = scripted(...replies);
+    const { ctx } = featureCtx(fake.transport);
+    const failure = await runAgent(ctx.llm, { feature: "ask", system: [], tools: [save(saved)], messages: [{ role: "user", content: "q" }], effort: "low" }).then(() => null, (e: unknown) => e);
+    return { saved, requests: fake.requests.length, incomplete: failure instanceof LlmIncompleteError, spent: monthSpend(ctx.db, "2026-02") };
+  };
+
+  test("is asked for once more, its cut-off tool call never runs, and both calls are billed", async () => {
+    expect(await run(cutOff(), toolCall("save", { v: "whole" }))).toEqual({ saved: ["whole"], requests: 2, incomplete: false, spent: expect.closeTo(2 * (1_000 * 4 + 100 * 20) / 1e6, 10) });
+  });
+
+  test("ends the run when it fails twice", async () => {
+    expect(await run(cutOff(), cutOff())).toMatchObject({ saved: [], requests: 2, incomplete: true });
+  });
+});
+
 describe("cost", () => {
   test("prices input, output, cache reads, cache writes and web searches", () => {
-    const price = KNOWN_MODELS["claude-opus-5-5"]!.price;
+    const price = KNOWN_MODELS["claude-opus-5-6"]!.price;
     const cost = callCost(usage({ inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 10_000, cacheWriteTokens: 3_000, webSearches: 3 }), price, 0.01);
     expect(cost.usd).toBeCloseTo((1_000 * 4 + 2_000 * 20 + 10_000 * 0.2 + 3_000 * 5) / 1e6 + 0.03, 10);
     expect(cost).toMatchObject({ inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 10_000, cacheWriteTokens: 3_000, webSearches: 3 });
   });
 
   test("LLM_PRICES overrides a model's price, in the old format too", async () => {
-    const { ctx } = featureCtx(scripted(message([text("hi")])).transport, [], { LLM_PRICES: JSON.stringify({ "claude-opus-5-5": { input: 1, output: 1, cacheWrite5m: 1, cacheWrite1h: 1, cacheRead: 1 } }) });
+    const { ctx } = featureCtx(scripted(message([text("hi")])).transport, [], { LLM_PRICES: JSON.stringify({ "claude-opus-5-6": { input: 1, output: 1, cacheWrite5m: 1, cacheWrite1h: 1, cacheRead: 1 } }) });
     await ctx.llm.call(callInput);
     expect(monthSpend(ctx.db, "2026-02")).toBeCloseTo(1_100 / 1e6, 10);
   });
@@ -130,7 +150,7 @@ describe("ledger and budget", () => {
   test("a call cancelled after the provider reported usage is recorded as aborted and counts toward the cap", async () => {
     const cancel = new AbortController();
     const transport: LlmTransport = async (_request, _onText, _signal, onUsage) => {
-      onUsage?.(usage({ inputTokens: 0, outputTokens: 50_000 }), "claude-opus-5-5");
+      onUsage?.(usage({ inputTokens: 0, outputTokens: 50_000 }), "claude-opus-5-6");
       cancel.abort();
       throw new Error("aborted");
     };
@@ -143,7 +163,7 @@ describe("ledger and budget", () => {
 
   test("a call that fails after the provider reported usage is recorded as an error", async () => {
     const transport: LlmTransport = async (_request, _onText, _signal, onUsage) => {
-      onUsage?.(usage(), "claude-opus-5-5");
+      onUsage?.(usage(), "claude-opus-5-6");
       throw new LlmProviderError(500);
     };
     const { ctx } = featureCtx(transport);
@@ -202,7 +222,7 @@ describe("request shape", () => {
     await runAgent(ctx.llm, { feature: "ask", system: ["rules", "profile"], tools: [echo], messages: [{ role: "user", content: "q" }], effort: "medium" });
     await runAgent(ctx.llm, { feature: "picks", system: ["s"], tools: [], webSearch: { maxUses: 3 }, messages: [{ role: "user", content: "q" }], effort: "high" });
     const [first, second] = fake.requests;
-    expect(first).toMatchObject({ model: "claude-opus-5-5", effort: "medium", system: ["rules", "profile"], webSearch: null, maxTokens: 64_000 });
+    expect(first).toMatchObject({ model: "claude-opus-5-6", effort: "medium", system: ["rules", "profile"], webSearch: null, maxTokens: 64_000 });
     expect(first!.tools).toEqual([
       { name: "echo", description: "Echo", inputSchema: { type: "object", properties: { v: { type: "string" }, n: { type: "number" } }, required: ["v"], additionalProperties: false } },
     ]);

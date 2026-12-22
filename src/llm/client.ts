@@ -2,7 +2,7 @@ import type { Db } from "../db/client";
 import type { LlmFeature } from "../db/schema";
 import type { AiConfig, SettingsSource } from "../settings/settings";
 import { callCost } from "./cost";
-import { LlmAbortedError, LlmNotConfiguredError, LlmPriceRequiredError, LlmRefusalError } from "./errors";
+import { LlmAbortedError, LlmIncompleteError, LlmNotConfiguredError, LlmPriceRequiredError, LlmRefusalError } from "./errors";
 import { assertWithinBudget, recordCall } from "./ledger";
 import { priceFor, WEB_SEARCH_PRICE, type ModelPrice } from "./providers";
 import type { ChatMessage, Effort, LlmReply, LlmTransport, ToolSpec, Usage } from "./types";
@@ -73,8 +73,13 @@ export class Llm {
     assertWithinBudget(this.db, timezone, llm.monthlyBudgetUsd, this.now());
   }
 
-  call(input: CallInput): Promise<LlmReply> {
-    return this.callWith(this.ai, input);
+  /** A reply cut off because it never matched its schema is asked for once more. */
+  async call(input: CallInput): Promise<LlmReply> {
+    const reply = await this.callWith(this.ai, input);
+    if (reply.stopReason !== "schema_failed") return reply;
+    const second = await this.callWith(this.ai, input);
+    if (second.stopReason === "schema_failed") throw new LlmIncompleteError("The model's reply never matched the format it was asked for");
+    return second;
   }
 
   /** One short request with `ai` in place of the saved provider settings, through the ledger and the cap. Returns the model that answered. */

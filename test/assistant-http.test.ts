@@ -19,7 +19,7 @@ function signedIn(transport: LlmTransport | null = null, env: Record<string, str
 
 function spend(db: ReturnType<typeof testApp>["db"], usd: number) {
   db.insert(llmCalls)
-    .values({ ts: Date.now(), month: monthOf(Date.now(), TZ), feature: "ask", requestedModel: "claude-opus-5-5", model: "claude-opus-5-5", inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0, usd, stopReason: "end_turn", durationMs: 1 })
+    .values({ ts: Date.now(), month: monthOf(Date.now(), TZ), feature: "ask", requestedModel: "claude-opus-5-6", model: "claude-opus-5-6", inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, webSearches: 0, usd, stopReason: "end_turn", durationMs: 1 })
     .run();
 }
 
@@ -58,7 +58,7 @@ describe("status and spend", () => {
     const status = (await (await get("/api/status")).json()) as { llm: Record<string, unknown> };
     expect(status.llm).toMatchObject({
       configured: true,
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       month: monthOf(Date.now(), TZ),
       spentUsd: 1.25,
       capUsd: 20,
@@ -68,8 +68,8 @@ describe("status and spend", () => {
       jobs: { picks: expect.anything(), digest: expect.anything(), outcomes: expect.anything() },
     });
     const detail = (await (await get("/api/llm/spend")).json()) as Record<string, unknown>;
-    expect(detail).toMatchObject({ model: "claude-opus-5-5", webSearchPerRequest: 0.01, budget: { spentUsd: 1.25 }, knownModels: { anthropic: expect.arrayContaining(["claude-opus-5-5"]), "openai-compatible": [] } });
-    expect((detail.pricesPerMTok as Record<string, unknown>)["claude-opus-5-5"]).toEqual({ input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 });
+    expect(detail).toMatchObject({ model: "claude-opus-5-6", webSearchPerRequest: 0.01, budget: { spentUsd: 1.25 }, knownModels: { anthropic: expect.arrayContaining(["claude-opus-5-6"]), "openai-compatible": [] } });
+    expect((detail.pricesPerMTok as Record<string, unknown>)["claude-opus-5-6"]).toEqual({ input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 });
   });
 });
 
