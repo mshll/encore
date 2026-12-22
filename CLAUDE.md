@@ -13,6 +13,8 @@ Self-hosted, single-user Spotify dashboard. Read [README.md](README.md) for setu
 
 - A skip is not a dislike. Use skips as context, never as a negative signal on their own.
 - A skip is next pressed before the song's outro. Leaving in the outro is played through; going back, choosing another song or the app closing is no skip. The outcome is defined once, in `src/analytics/common.ts` (`playOutcome` and its SQL twin `OUTCOME`); never write a skip, listen or played-through test inline.
+- Suggestions (picks, sets, DJ, songs to play) rank by what the owner comes back to: days listened, picked by hand, saved, kept in a playlist. The score is defined once, in `src/analytics/affinity.ts`. Skip rates never rank a suggestion or reach its prompt, and no reason mentions skips.
+- A suggested song has to sound like one the owner loves. A shared credit, sample or side project is not enough.
 - Cleanup never removes saved songs or playlist items by itself. It lists proposals; only an explicit approval through the HTTP route applies them, and every batch can be undone.
 - Never start playback without a user action.
 - Spotify is the only source of listening. No imports or scrobbles from Last.fm, ListenBrainz or other services.

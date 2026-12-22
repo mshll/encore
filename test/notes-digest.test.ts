@@ -30,7 +30,7 @@ describe("notes", () => {
     expect(fake.requests).toHaveLength(1);
     const req = fake.requests[0]!;
     expect([req.webSearch, req.effort]).toEqual([{ maxUses: 4 }, "medium"]);
-    expect(JSON.stringify(req.messages[0])).toContain("This song: 20 plays");
+    expect(JSON.stringify(req.messages[0])).toContain("This song: a favourite right now; 10 listens on 10 days");
     expect(first).toMatchObject({ albumArtUrl: null, artistImageUrl: null });
   });
 

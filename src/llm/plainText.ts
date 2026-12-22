@@ -25,6 +25,13 @@ export function plainText(text: string): string {
     .trim();
 }
 
+/** True when a reason for a suggestion argues from skips. A capital "Skip" alone is let through: it is a name, as in Skip Marley. */
+export function arguesFromSkips(text: string): boolean {
+  return /\b(skip|[Ss]kip(s|ped|ping)|Skip rate)\b/.test(text);
+}
+
+export const SKIP_REASON_ERROR = "the reason argues from skips, which say nothing about a song. Say what the owner loves that this goes with.";
+
 /** True when text meant for the owner carries a song reference (#123), a snake_case id (wrong_moment) or a field name. */
 export function leaksInternals(text: string): boolean {
   return /#\d/.test(text) || /\b[a-z]+_[a-z_]+\b/.test(text) || /\b(songKey|playClass|finishedShare|lastPlayedGroup|uri)\b/.test(text);

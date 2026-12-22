@@ -28,13 +28,6 @@ export const SPLIT_RULES = {
 
 export const MOMENT_CLASSES = ["keeper", "wrong_moment", "skipped_everywhere", "mixed"] as const;
 export type MomentClass = (typeof MOMENT_CLASSES)[number];
-/** Moment classes in the words Claude sees, so an internal id never ends up in text the owner reads. */
-export const MOMENT_WORDS: Record<MomentClass, string> = {
-  keeper: "usually played through",
-  wrong_moment: "played through at some times, skipped at others",
-  skipped_everywhere: "skipped nearly everywhere",
-  mixed: "skipped often, no clear pattern",
-};
 
 type ContextRow = { song_key: string; dimension: ContextDimension; value: string; plays: number; skips: number };
 
