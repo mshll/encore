@@ -29,10 +29,10 @@ describe("a rule in plain words", () => {
     expect(line).toBe("Rule: the last 90 days, listened to 3 to 40 times, last played more than 14 days ago, only Mac Miller, most played first");
   });
 
-  test("a built-in's clock-bound moment reads as this weekday at this hour", () => {
-    const line = describeRule({ source: { type: "moment", weekdays: "today", hours: "now" }, filters: {}, sort: "keepers", limit: 50, perArtist: 3, schedule: "window" })[0];
+  test("a built-in's clock-bound moment reads as any day at this hour", () => {
+    const lines = describeRule({ source: { type: "moment", weekdays: [1, 2, 3, 4, 5, 6, 7], hours: "now" }, filters: {}, sort: "favourites", limit: 50, perArtist: 3, schedule: "window" });
 
-    expect(line).toBe("From what you play on this weekday, at this hour");
+    expect(lines.slice(0, 2)).toEqual(["From what you play on any day, at this hour", "At most 50 songs, 3 per artist, favourites first"]);
   });
 });
 

@@ -743,11 +743,11 @@ export type RuleWhen = { daysAgo: number } | { day: string };
 export type RuleWindow = { type: "all" } | { type: "days"; days: number } | { type: "range"; from: string; to?: string } | { type: "year-to-date" } | { type: "month-in-past-years" };
 export type RuleSource =
   | { type: "history"; window: RuleWindow }
-  | { type: "moment"; weekdays: number[] | "today"; hours: { from: number; to: number } | "now" }
+  | { type: "moment"; weekdays: number[]; hours: { from: number; to: number } | "now" }
   | { type: "releases"; days: number }
   | { type: "picks" }
   | { type: "liked" };
-export type RuleSort = "source" | "listens" | "recent" | "first-played" | "keepers" | "shuffle" | "listens-by-key";
+export type RuleSort = "source" | "favourites" | "listens" | "recent" | "first-played" | "keepers" | "shuffle" | "listens-by-key";
 export type LivingRule = {
   source: RuleSource;
   filters: {
@@ -764,7 +764,7 @@ export type LivingRule = {
   rolling?: { perRefresh: number };
   schedule: LivingSchedule;
 };
-/** Body of `POST /api/living` and `PUT /api/living/:kind`. An owner's rule refreshes daily, weekly or monthly and cannot use `today`, `now` or `listens-by-key`. */
+/** Body of `POST /api/living` and `PUT /api/living/:kind`. An owner's rule refreshes daily, weekly or monthly and cannot use `now` or `listens-by-key`. */
 export type RuleInput = { name: string; about?: string | null; rule: { source: RuleSource; schedule: "daily" | "weekly" | "monthly" } & Partial<Omit<LivingRule, "source" | "schedule">> };
 export type RulePreview = { count: number; songs: (LivingSong & { artistImageUrl: string | null })[] };
 export type LivingTrigger = "enable" | "schedule" | "manual" | "picks" | "year-end";

@@ -1,6 +1,6 @@
 import type { livingPlaylists } from "../db/schema";
 import { localTime } from "../plays/localTime";
-import { momentOf } from "./engine";
+import { hoursOf } from "./engine";
 import type { LivingSchedule } from "./rules";
 
 export type LivingRow = typeof livingPlaylists.$inferSelect;
@@ -18,7 +18,7 @@ const mondayOf = (ts: number, timezone: string) => {
 /** The local period a time falls in; null for kinds refreshed when their source changes. */
 export function periodOf(schedule: LivingSchedule, ts: number, timezone: string): string | null {
   if (schedule === "daily") return localTime(ts, timezone).day;
-  if (schedule === "window") return `${localTime(ts, timezone).day}:${momentOf(ts, timezone).from}`;
+  if (schedule === "window") return `${localTime(ts, timezone).day}:${hoursOf(ts, timezone).from}`;
   if (schedule === "weekly") return mondayOf(ts, timezone);
   if (schedule === "monthly") return localTime(ts, timezone).day.slice(0, 7);
   if (schedule === "yearly-weekly") return `${localTime(ts, timezone).day.slice(0, 4)}:${mondayOf(ts, timezone)}`;
@@ -31,7 +31,7 @@ export function nextRefreshDay(schedule: LivingSchedule, checkedAt: number | nul
   if (schedule === "daily") return addDays(localTime(from, timezone).day, 1);
   if (schedule === "window") {
     const day = localTime(from, timezone).day;
-    return momentOf(from, timezone).to >= 24 ? addDays(day, 1) : day;
+    return hoursOf(from, timezone).to >= 24 ? addDays(day, 1) : day;
   }
   if (schedule === "weekly") return addDays(mondayOf(from, timezone), 7);
   if (schedule === "yearly-weekly") {

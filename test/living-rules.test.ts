@@ -128,6 +128,18 @@ describe("rules", () => {
     expect([names(buildRule(db, rule({ source: allHistory, schedule: "daily" }), ctx)), names(buildRule(db, LIVING["most-played"].rule, ctx))]).toEqual([["C"], []]);
   });
 
+  test("favourites puts songs listened to on more days before a song repeated on one day, and a saved song before its equal", () => {
+    const { db } = setup();
+    seed(
+      db,
+      [track("r", "Repeated", "X", null), track("c", "Came back", "Y", null), track("p", "Plain", "Z", null), track("s", "Saved", "W", null)],
+      [...listens("r", 9, 1), ...[1, 2, 3].flatMap((d) => listens("c", 1, d)), ...listens("p", 1, 1), ...listens("s", 1, 1)],
+    );
+    db.insert(savedTracks).values({ uri: uri("s"), addedAt: NOW, syncedAt: NOW }).run();
+
+    expect(names(buildRule(db, rule({ source: allHistory, sort: "favourites", schedule: "daily" }), ctx))).toEqual(["Came back", "Saved", "Repeated", "Plain"]);
+  });
+
   test("a moment takes plays on those weekdays within those local hours", () => {
     const { db } = setup();
     seed(db, [track("f", "Friday night", "X", null), track("m", "Monday morning", "X", null)], [play("2026-11-13T18:30:00Z", uri("f"), 200_000), play("2026-11-09T06:00:00Z", uri("m"), 200_000)]);
@@ -346,37 +358,38 @@ describe("HTTP", () => {
 });
 
 describe("Right now", () => {
-  /** NOW is Saturday 12:00 in Kuwait: the window is Saturdays 12:00 to 15:00. */
-  function saturdays(db: LivingDeps["db"]) {
-    const saturdayAt = (week: number, utcHour: number) => new Date(Date.parse("2026-11-07T00:00:00Z") - week * 7 * DAY + utcHour * 3_600_000).toISOString();
+  /** NOW is Saturday 12:00 in Kuwait: the window is 12:00 to 15:00, 09:00 to 12:00 UTC. */
+  function middays(db: LivingDeps["db"]) {
+    const on = (daysAgo: number, utcHour: number) => new Date(Date.parse("2026-11-14T00:00:00Z") - daysAgo * DAY + utcHour * 3_600_000).toISOString();
+    const days = (id: string, daysAgo: number[], utcHour: number) => daysAgo.map((d) => play(on(d, utcHour), uri(id), 200_000));
     seed(
       db,
-      [track("k", "Keeper", "X", null), track("o", "Often", "Y", null), track("e", "Earlier", "Z", null), track("f", "Friday", "W", null)],
+      [track("m", "Midday", "X", null), track("w", "Whenever", "Y", null), track("l", "Long ago", "Z", null), track("n", "Night", "W", null)],
       [
-        play(saturdayAt(0, 10), uri("k"), 200_000),
-        play(saturdayAt(1, 10), uri("k"), 200_000),
-        ...[0, 1, 2].map((w) => play(saturdayAt(w, 11), uri("o"), 90_000, { reasonEnd: "endplay" })),
-        ...[0, 1, 2].map((w) => play(saturdayAt(w, 6), uri("e"), 200_000)),
-        ...[0, 1, 2].map((w) => play(new Date(Date.parse(saturdayAt(w, 10)) - DAY).toISOString(), uri("f"), 200_000)),
+        ...days("m", [1, 2, 3, 4, 5, 6], 10),
+        ...days("w", [1], 10),
+        ...days("w", [2, 3, 4, 5, 6], 18),
+        ...Array.from({ length: 20 }, (_, i) => play(on(400, 9 + i * 0.1), uri("l"), 200_000)),
+        ...days("n", [1, 2, 3, 4, 5, 6], 18),
       ],
     );
   }
 
-  test("holds the songs played at this weekday and hour, played-through songs first", () => {
+  test("holds the songs played at this hour on any weekday, the ones come back to and played most at this hour first", () => {
     const { db } = setup();
-    saturdays(db);
+    middays(db);
 
-    expect(names(buildRule(db, LIVING["right-now"].rule, { now: NOW, timezone: TZ }))).toEqual(["Keeper", "Often"]);
+    expect(names(buildRule(db, LIVING["right-now"].rule, { now: NOW, timezone: TZ }))).toEqual(["Midday", "Whenever", "Long ago"]);
   });
 
   test("says which window it holds", () => {
-    expect(LIVING["right-now"].about({ now: NOW, timezone: TZ })).toBe("What you play on Saturdays from 12:00 to 15:00");
+    expect(LIVING["right-now"].about({ now: NOW, timezone: TZ })).toBe("What you play from 12:00 to 15:00");
   });
 
   test("is due again when the three-hour window changes, not before", async () => {
     let clock = NOW;
     const { db, deps } = setup({ now: () => clock });
-    saturdays(db);
+    middays(db);
     await setLivingEnabled(deps, "right-now", true);
     const row = () => findLivingRow(db, "right-now", clock)!;
 
@@ -387,7 +400,7 @@ describe("Right now", () => {
 
   test("writes nothing to Spotify while it is not kept there", async () => {
     const { db, deps, calls } = setup();
-    saturdays(db);
+    middays(db);
 
     await runLiving(deps);
 

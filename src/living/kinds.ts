@@ -1,7 +1,7 @@
 import type { AbstractStyle } from "../covers/style";
 import type { Hue } from "../covers/tint";
 import { LIVING_KINDS, type LivingKind } from "../db/schema";
-import { momentOf, type BuildContext } from "./engine";
+import { hoursOf, type BuildContext } from "./engine";
 import type { Rule } from "./rules";
 import type { LivingRow } from "./schedule";
 
@@ -83,12 +83,11 @@ export const LIVING: Record<LivingKind, LivingSpec> = {
     id: "right-now",
     name: "Right now",
     about: (ctx) => {
-      const { from, to } = momentOf(ctx.now, ctx.timezone);
-      const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: ctx.timezone }).format(ctx.now);
-      return `What you play on ${weekday}s from ${hour(from)} to ${hour(to)}`;
+      const { from, to } = hoursOf(ctx.now, ctx.timezone);
+      return `What you play from ${hour(from)} to ${hour(to)}`;
     },
     cover: { style: "orb", colours: { lead: { h: 0.75, s: 0.6 }, second: { h: 0.8, s: 0.55 } } },
-    rule: { source: { type: "moment", weekdays: "today", hours: "now" }, filters: { listens: { min: 2 } }, sort: "keepers", limit: LIVING_CAP, perArtist: 3, schedule: "window" },
+    rule: { source: { type: "moment", weekdays: [1, 2, 3, 4, 5, 6, 7], hours: "now" }, filters: { listens: { min: 1 } }, sort: "favourites", limit: LIVING_CAP, perArtist: 3, schedule: "window" },
     waitForSongs: true,
   }),
 };

@@ -215,6 +215,7 @@ function ShapeFields({ form, set, errors }: { form: RuleForm; set: SetField; err
             onChange={(v) => set("sort", v)}
             options={[
               { value: "source", label: form.source === "liked" || form.source === "releases" ? "Newest first" : form.source === "picks" ? "In pick order" : "Most played first" },
+              { value: "favourites", label: "Favourites first" },
               { value: "listens", label: "Most played first" },
               { value: "recent", label: "Last played first" },
               { value: "first-played", label: "Earliest found first" },

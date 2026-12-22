@@ -9,7 +9,7 @@ export const BUILTIN_FILL: Record<LivingKind, string> = {
   "new-releases": "Refreshes when an artist you play releases something",
   "this-month": "This month in earlier years. Refreshes monthly",
   "this-year": "The songs of this year so far. Refreshes weekly",
-  "right-now": "What you play on this weekday at this hour. Refreshes every three hours",
+  "right-now": "What you play at this hour. Refreshes every three hours",
 };
 
 const SCHEDULE: Record<LivingSchedule, string> = {
@@ -45,7 +45,7 @@ function sourceWords(source: RuleSource): { short: string; long: string } {
       return { short: range, long: `From what you played ${w.to ? `from ${range}` : range}` };
     }
     case "moment": {
-      const when = source.weekdays === "today" ? "this weekday" : weekdayList(source.weekdays);
+      const when = weekdayList(source.weekdays);
       const hours = source.hours === "now" ? "at this hour" : `${fmtHour(source.hours.from)} to ${fmtHour(source.hours.to % 24)}`;
       return { short: `${when}, ${hours}`, long: `From what you play on ${when}, ${hours}` };
     }
@@ -93,6 +93,8 @@ function sortWords(sort: RuleSort, source: RuleSource): string {
       if (source.type === "picks") return "in pick order";
       if (source.type === "liked") return "newest liked first";
       return "most played first";
+    case "favourites":
+      return "favourites first";
     case "listens":
     case "listens-by-key":
       return "most played first";
@@ -215,7 +217,7 @@ export function fromRule(name: string, about: string | null, rule: LivingRule): 
     windowDays: w?.type === "days" ? String(w.days) : NEW_RULE.windowDays,
     rangeFrom: w?.type === "range" ? w.from : "",
     rangeTo: w?.type === "range" ? (w.to ?? "") : "",
-    weekdays: s.type === "moment" && Array.isArray(s.weekdays) ? s.weekdays : NEW_RULE.weekdays,
+    weekdays: s.type === "moment" ? s.weekdays : NEW_RULE.weekdays,
     hourFrom: s.type === "moment" && s.hours !== "now" ? String(s.hours.from) : NEW_RULE.hourFrom,
     hourTo: s.type === "moment" && s.hours !== "now" ? String(s.hours.to) : NEW_RULE.hourTo,
     releaseDays: s.type === "releases" ? String(s.days) : NEW_RULE.releaseDays,
