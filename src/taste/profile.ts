@@ -1,17 +1,21 @@
 import { sql } from "drizzle-orm";
+import type { HourBucket } from "../analytics/affinity";
 import { LISTEN, MS, MUSIC, musicWhere } from "../analytics/common";
 import { devices, overview } from "../analytics/overview";
-import { MOMENT_CLASSES, MOMENT_WORDS, skips } from "../analytics/skips";
+import { encoreFinds } from "../analytics/rotation";
 import { topArtists, topTracks } from "../analytics/top";
 import type { Db } from "../db/client";
-import { loadCatalog, type HourBucket } from "../library/catalog";
+import { loadCatalog, type CatalogSong } from "../library/catalog";
 import { listBlocks } from "../library/blocks";
 import { localTime, type Locale } from "../plays/localTime";
 import { pickOutcomeSummary } from "../picks/outcomes";
-import { setOutcomeSummary } from "../sets/outcomes";
+import { tasteLanes } from "./lanes";
 
 const pct = (n: number | null | undefined) => (n == null ? "n/a" : `${Math.round(n * 100)}%`);
 const h = (hours: number) => `${Math.round(hours)}h`;
+const DISCOVERY = { days: 90, minListenDays: 3 };
+const byScore = (a: CatalogSong, b: CatalogSong) => b.affinity.score - a.affinity.score || a.songKey.localeCompare(b.songKey);
+const title = (s: { name: string; artist: string }) => `${s.name} - ${s.artist}`;
 
 function shiftDay(day: string, days: number): string {
   const d = new Date(`${day}T00:00:00Z`);
@@ -64,8 +68,8 @@ export function buildTasteProfile(db: Db, { timezone, weekendDays }: Locale, now
   lines.push(
     "## Summary",
     `History ${all.firstPlayed?.slice(0, 10)} to ${all.lastPlayed?.slice(0, 10)}: ${h(all.hours)}, ${all.plays} plays, ${all.uniqueTracks} songs, ${all.uniqueArtists} artists.`,
-    `Skip rate ${pct(all.skipRate)}, shuffle ${pct(all.shuffleRate)}. Devices by hours: ${deviceShares}.`,
-    "A skip is next pressed before a song's outro (its last 20% or last 30 seconds). Leaving in the outro counts as played through; going back, choosing another song or closing the app is no skip. A skip is not a dislike: most skips happen on shuffle and depend on the moment. Use the moment patterns below.",
+    `Devices by hours: ${deviceShares}.`,
+    "What the owner loves shows in what they come back to: the days they listened to a song, picking it by hand, saving it, keeping it in a playlist. Skips are left out on purpose: the owner mostly shuffles and presses next to look for a song, so a skip says nothing about the song.",
     "",
     "## Eras: top artists by hours per year",
   );
@@ -75,7 +79,7 @@ export function buildTasteProfile(db: Db, { timezone, weekendDays }: Locale, now
     const top = topArtists(db, { range: { from: `${year}-01-01`, to: `${year}-12-31` }, limit: 6 });
     if (top.length) lines.push(`${year}: ${top.map((a) => `${a.artist} ${h(a.hours)}`).join(", ")}`);
   }
-  const songLine = (s: { name: string; artist: string; listens: number }) => `${s.name} - ${s.artist} (${s.listens})`;
+  const songLine = (s: { name: string; artist: string; listens: number }) => `${title(s)} (${s.listens})`;
   lines.push(
     "",
     "## Top artists, all time (hours)",
@@ -109,42 +113,23 @@ export function buildTasteProfile(db: Db, { timezone, weekendDays }: Locale, now
     "",
   );
 
-  const classified = songs.filter((s) => s.class);
-  const count = (c: string) => classified.filter((s) => s.class === c).length;
-  const byPlays = (a: { plays: number }, b: { plays: number }) => b.plays - a.plays;
-  const contextNote = (s: (typeof songs)[number]) => {
-    const rates = [...Object.entries(s.hourBucket), ...Object.entries(s.dayType)]
-      .filter(([, c]) => c && c.plays >= 5)
-      .map(([k, c]) => ({ k, rate: c!.skips / c!.plays }))
-      .sort((a, b) => a.rate - b.rate);
-    const best = rates[0];
-    const worst = rates[rates.length - 1];
-    return best && worst && best !== worst ? `works ${best.k} (skip ${pct(best.rate)}), fails ${worst.k} (skip ${pct(worst.rate)})` : "";
-  };
+  const loved = (standing: CatalogSong["affinity"]["standing"], limit: number) => songs.filter((s) => s.affinity.standing === standing).sort(byScore).slice(0, limit);
+  const lasting = songs.filter((s) => s.affinity.standing === "lasting").sort((a, b) => b.affinity.listenDays - a.affinity.listenDays || a.songKey.localeCompare(b.songKey));
+  const since = now - DISCOVERY.days * 86_400_000;
+  const kept = songs.filter((s) => s.firstPlayed >= since && s.affinity.listenDays >= DISCOVERY.minListenDays).sort(byScore);
+  const finds = encoreFinds(db, { range: {}, timezone, limit: 15 });
   lines.push(
-    "## Moment patterns (songs with 8+ plays with a known ending)",
-    MOMENT_CLASSES.map((c) => `${MOMENT_WORDS[c]} ${count(c)}`).join(", ") + ".",
-    `Usually played through: ${classified
-      .filter((s) => s.class === "keeper")
-      .sort(byPlays)
-      .slice(0, 15)
-      .map((s) => `${s.name} - ${s.artist}`)
-      .join("; ")}`,
-    `Played through at some times, skipped at others: ${classified
-      .filter((s) => s.class === "wrong_moment")
-      .sort(byPlays)
-      .slice(0, 12)
-      .map((s) => `${s.name} - ${s.artist}: ${contextNote(s)}`)
-      .join("; ")}`,
-    `Skipped nearly everywhere (still not a dislike): ${classified
-      .filter((s) => s.class === "skipped_everywhere")
-      .sort(byPlays)
-      .slice(0, 15)
-      .map((s) => `${s.name} - ${s.artist}`)
-      .join("; ")}`,
-    `Most skipped artists (20+ plays): ${skips(db, { range: {}, minPlays: 20, limit: 10 })
-      .mostSkippedArtists.map((a) => `${a.artist} ${pct(a.skipRate)}`)
-      .join(", ")}`,
+    "## Lanes: the sounds the owner comes back to, by share, with songs that stand for each",
+    ...tasteLanes(songs, 9).map((l) => `${l.genre} ${pct(l.share)}${l.styles.length ? ` (${l.styles.join(", ")})` : ""}: ${l.songs.map(title).join("; ")}`),
+    "",
+    "## Favourites right now (they keep returning to these)",
+    loved("current", 40).map(title).join("; ") || "none yet",
+    "",
+    "## Long-time favourites, not in heavy rotation now (days listened)",
+    lasting.slice(0, 25).map((s) => `${title(s)} (${s.affinity.listenDays})`).join("; ") || "none yet",
+    "",
+    `## New to them in the last ${DISCOVERY.days} days and kept (where their taste is heading)`,
+    kept.slice(0, 20).map(title).join("; ") || "none",
     "",
   );
 
@@ -154,7 +139,9 @@ export function buildTasteProfile(db: Db, { timezone, weekendDays }: Locale, now
     blocks.length ? blocks.map((b) => `${b.kind}: ${b.label}`).join("; ") : "none",
     "",
     "## How past suggestions landed",
-    setOutcomeSummary(db),
+    finds.items.length
+      ? `New songs encore suggested that the owner took up (listens since): ${finds.items.map((f) => `${title(f)} (${f.listens})`).join("; ")}. Suggest more that sound like these.`
+      : "The owner has not taken up a suggested song yet.",
     pickOutcomeSummary(db),
   );
   return lines.join("\n");

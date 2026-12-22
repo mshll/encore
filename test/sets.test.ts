@@ -6,6 +6,7 @@ import { saveSetPlaylist, syncSetPlaylist } from "../src/sets/playlist";
 import { createSet, diffSets, directionConflict, getSet, listSets, pinSetItem, refineSet, removeSetItem, SetItemNotFoundError, SetNotBuiltError } from "../src/sets/service";
 import { upsertTags } from "../src/tags/service";
 import { sql } from "drizzle-orm";
+import { llmThreads } from "../src/db/assistantSchema";
 import { sets, spotifyAuth } from "../src/db/schema";
 import { SpotifyClient } from "../src/spotify/client";
 import { play, seed, track, uri } from "./helpers";
@@ -61,24 +62,25 @@ async function builtSet() {
 }
 
 describe("set building tool loop", () => {
-  test("find_songs tells Claude how a song is played in words, and a reason carrying an internal id is sent back", async () => {
+  test("find_songs says in words how much a song is played and nothing about skips; a reason with an internal id or skips is sent back", async () => {
     const fake = scripted(
       toolCall("find_songs", { artists: ["Mac Miller"] }),
       toolCall("submit_set", { title: "Night", description: "Late.", items: [{ source: "library", songKey: WOODS, reason: "A wrong_moment song that works at night." }] }),
       toolCall("submit_set", { title: "Night", description: "Late.", items: [{ source: "library", songKey: WOODS, reason: "Played through at night, skipped in the morning." }] }),
+      toolCall("submit_set", { title: "Night", description: "Late.", items: [{ source: "library", songKey: WOODS, reason: "One you come back to at night." }] }),
     );
     const env = featureCtx(fake.transport, CATALOG);
     seedLibrary(env.db);
 
     await createSet(env.ctx, "late night");
-    const found = toolResults(fake.requests[1]!)[0]!.value.songs as { name: string; pattern: string }[];
-    const rejected = toolResults(fake.requests[2]!)[0]!.value;
+    const found = toolResults(fake.requests[1]!)[0]!.value.songs as { name: string; standing: string }[];
+    const internal = toolResults(fake.requests[2]!)[0]!.value;
+    const skips = toolResults(fake.requests[3]!)[0]!.value;
 
-    expect([found.find((s) => s.name === "Woods")!.pattern, rejected.accepted, rejected.errors]).toEqual([
-      "played through at some times, skipped at others",
-      false,
-      ["Track 1: write the reason in plain words, without tool names, field names or ids such as wrong_moment."],
-    ]);
+    expect(found.find((s) => s.name === "Woods")!.standing).toBe("a favourite right now");
+    expect(JSON.stringify(found)).not.toMatch(/skip/i);
+    expect(internal).toMatchObject({ accepted: false, errors: ["Track 1: write the reason in plain words, without tool names, field names or ids such as wrong_moment."] });
+    expect(skips).toMatchObject({ accepted: false, errors: ["Track 1: the reason argues from skips, which say nothing about a song. Say what the owner loves that this goes with."] });
   });
 
   test("a hallucinated song fails verification and is never accepted", async () => {
@@ -140,7 +142,7 @@ describe("refine", () => {
         title: "Late drive, brighter",
         description: "Less sad.",
         items: [
-          { source: "library", songKey: SURF, reason: "Valence 4 of 5, never skipped." },
+          { source: "library", songKey: SURF, reason: "Brighter, and one you play often." },
           { source: "new", uri: uri("g1"), reason: "Kept from v1." },
         ],
       }),
@@ -155,6 +157,17 @@ describe("refine", () => {
     expect(JSON.stringify(req.messages.at(-1))).toContain("<owner_message>\\nless sad\\n</owner_message>");
     expect(env.spotifyCalls).toHaveLength(3);
     expect(result.set.conversation.map((t) => t.role)).toEqual(["owner", "owner"]);
+  });
+
+  test("a set started under older instructions is refined under the current ones", async () => {
+    const env = await builtSet();
+    env.db.update(llmThreads).set({ system: JSON.stringify(["Old rules: prefer a low skip rate.", "old profile"]) }).run();
+    const refine = scripted(message([text("Which one?")]));
+    env.ctx.llm = new Llm(env.db, env.ctx.settings, () => refine.transport, env.ctx.now);
+
+    await refineSet(env.ctx, env.result.set.id, "less sad");
+
+    expect(refine.requests[0]!.system).toEqual(env.fake.requests[0]!.system);
   });
 
   test("a question back to the owner leaves the set unchanged", async () => {

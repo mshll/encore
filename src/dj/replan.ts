@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
-import { HOUR_BUCKET, dayTypeSql, LISTEN, MUSIC, SKIP_KNOWN, SKIPPED } from "../analytics/common";
+import { momentFit } from "../analytics/affinity";
+import { LISTEN } from "../analytics/common";
 import type { Db } from "../db/client";
 import type { Constraints } from "../library/constraints";
-import { dayTypeOf } from "../library/catalog";
+import { dayTypeOf, hourBucketOf, loadCatalog } from "../library/catalog";
 import { localTime, type Locale } from "../plays/localTime";
 
 export type ReplanInput = {
@@ -23,7 +24,6 @@ type Profile = { tags: Map<string, number>; energy: number | null; valence: numb
 
 const TOP_UP_POOL = 300;
 const MIN_TOP_UP_LISTENS = 5;
-const MIN_CONTEXT_PLAYS = 3;
 
 function songInfo(db: Db, uris: string[]): Map<string, SongInfo> {
   if (uris.length === 0) return new Map();
@@ -63,34 +63,6 @@ export function similarity(song: SongInfo, p: Profile): number {
   return (tagScore + closeness(song.energy, p.energy) * 0.5 + closeness(song.valence, p.valence) * 0.5) / 2;
 }
 
-function contextFit(db: Db, songKeys: string[], hour: number, weekday: number, weekendDays: readonly number[]): Map<string, number> {
-  if (songKeys.length === 0) return new Map();
-  const bucket = hour < 6 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-  const dayType = dayTypeOf(weekday, weekendDays);
-  const rows = db.all<{ song_key: string; dim: string; plays: number; skips: number }>(sql`
-    select t.song_key, 'hour' as dim, count(*) as plays, sum(${SKIPPED}) as skips
-    from ${MUSIC}
-    where p.kind = 'track' and ${SKIP_KNOWN} and ${HOUR_BUCKET} = ${bucket} and t.song_key in (${sql.join(
-      songKeys.map((k) => sql`${k}`),
-      sql`, `,
-    )})
-    group by t.song_key
-    union all
-    select t.song_key, 'day' as dim, count(*) as plays, sum(${SKIPPED}) as skips
-    from ${MUSIC}
-    where p.kind = 'track' and ${SKIP_KNOWN} and ${dayTypeSql(weekendDays)} = ${dayType} and t.song_key in (${sql.join(
-      songKeys.map((k) => sql`${k}`),
-      sql`, `,
-    )})
-    group by t.song_key`);
-  const fits = new Map<string, number[]>();
-  for (const r of rows) {
-    if (r.plays < MIN_CONTEXT_PLAYS) continue;
-    fits.set(r.song_key, [...(fits.get(r.song_key) ?? []), 1 - r.skips / r.plays]);
-  }
-  return new Map([...fits].map(([key, xs]) => [key, xs.reduce((a, b) => a + b, 0) / xs.length]));
-}
-
 function topUpCandidates(db: Db, exclude: Set<string>): string[] {
   return db
     .all<{ uri: string }>(sql`
@@ -114,14 +86,19 @@ export function createDefaultReplanner(db: Db, locale: () => Locale): Replanner 
     const pool = [...input.upcoming, ...(liked.size > 0 ? topUpCandidates(db, exclude) : [])];
     const info = songInfo(db, pool);
     const { hour, weekday } = localTime(input.now, timezone);
-    const fit = contextFit(db, [...new Set([...info.values()].map((s) => s.songKey))], hour, weekday, weekendDays);
+    const catalog = loadCatalog(db, weekendDays);
+    const moment = { hourBucket: hourBucketOf(hour), dayType: dayTypeOf(weekday, weekendDays) };
+    const fit = (songKey: string) => {
+      const played = catalog.songs.get(songKey);
+      return played ? momentFit(played, catalog.all, moment) : 0.5;
+    };
     const skippedKeys = new Set(input.skipped.flatMap((u) => known.get(u)?.songKey ?? []));
     const scored = pool
       .map((uri, order) => {
         const song = info.get(uri);
         if (!song) return { uri, order, score: 0.5, keep: order < input.upcoming.length };
         const keep = !skippedKeys.has(song.songKey);
-        const score = (fit.get(song.songKey) ?? 0.5) + similarity(song, liked) - similarity(song, disliked);
+        const score = fit(song.songKey) + similarity(song, liked) - similarity(song, disliked);
         return { uri, order, score, keep };
       })
       .filter((s) => s.keep);

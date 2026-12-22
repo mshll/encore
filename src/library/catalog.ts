@@ -1,46 +1,41 @@
 import { sql } from "drizzle-orm";
-import { HOUR_BUCKET, dayTypeSql, MUSIC, musicWhere, SKIP_KNOWN, SKIPPED, songStatsSql, type SongRow } from "../analytics/common";
-import { momentSplit, type MomentClass } from "../analytics/skips";
+import { affinities, NO_AFFINITY, type Affinity, type DayType, type HourBucket, type ListenTimes } from "../analytics/affinity";
+import { HOUR_BUCKET, dayTypeSql, LISTEN, MUSIC, musicWhere, songStatsSql, type SongRow } from "../analytics/common";
 import type { Db } from "../db/client";
 
-export type HourBucket = "night" | "morning" | "afternoon" | "evening";
-export type DayType = "weekday" | "weekend";
-export type ContextCounts = { plays: number; skips: number };
-
-export type CatalogSong = {
+export type CatalogSong = ListenTimes & {
   songKey: string;
   uri: string;
   name: string;
   artist: string;
   album: string | null;
   plays: number;
-  listens: number;
   hours: number;
-  skipRate: number | null;
   firstPlayed: number;
   lastPlayed: number;
   tags: { genres: string[]; subgenre: string | null; moods: string[]; energy: number; valence: number; language: string } | null;
-  class: MomentClass | null;
-  hourBucket: Partial<Record<HourBucket, ContextCounts>>;
-  dayType: Partial<Record<DayType, ContextCounts>>;
+  affinity: Affinity;
 };
 
-export type Catalog = { version: string; songs: Map<string, CatalogSong> };
+/** Every song played. `all` holds the listens of the whole history by when they happened. */
+export type Catalog = { version: string; songs: Map<string, CatalogSong>; all: ListenTimes };
 
 let cached: { db: Db; catalog: Catalog } | null = null;
 
 function dataVersion(db: Db): string {
-  const row = db.all<{ plays: number; played: number; tags: number; tagged: number; lengths: number }>(
+  const row = db.all<{ plays: number; played: number; tags: number; tagged: number; lengths: number; library: string }>(
     sql`select (select max(id) from plays) as plays, (select count(*) from plays) as played, (select count(*) from track_tags) as tags, (select max(tagged_at) from track_tags) as tagged,
-      (select count(*) from tracks where duration_ms > 0) as lengths`,
+      (select count(*) from tracks where duration_ms > 0) as lengths,
+      (select count(*) || '/' || coalesce(sum(added_at), 0) from saved_tracks) || '/' || (select count(*) || '/' || coalesce(sum(added_at), 0) from playlist_items) as library`,
   )[0]!;
-  return `${row.plays}:${row.played}:${row.tags}:${row.tagged}:${row.lengths}`;
+  return `${row.plays}:${row.played}:${row.tags}:${row.tagged}:${row.lengths}:${row.library}`;
 }
 
 export function loadCatalog(db: Db, weekendDays: readonly number[]): Catalog {
   const version = `${dataVersion(db)}:${weekendDays.join(",")}`;
   if (cached?.db === db && cached.catalog.version === version) return cached.catalog;
   const songs = new Map<string, CatalogSong>();
+  const affinity = affinities(db);
   for (const r of db.all<SongRow>(songStatsSql(musicWhere({})))) {
     songs.set(r.song_key, {
       songKey: r.song_key,
@@ -51,11 +46,10 @@ export function loadCatalog(db: Db, weekendDays: readonly number[]): Catalog {
       plays: r.plays,
       listens: r.listens,
       hours: Math.round(r.ms / 36_000) / 100,
-      skipRate: r.skip_known ? Math.round((r.skips / r.skip_known) * 100) / 100 : null,
       firstPlayed: r.first_ts!,
       lastPlayed: r.last_ts!,
       tags: null,
-      class: null,
+      affinity: affinity.get(r.song_key) ?? NO_AFFINITY,
       hourBucket: {},
       dayType: {},
     });
@@ -67,22 +61,19 @@ export function loadCatalog(db: Db, weekendDays: readonly number[]): Catalog {
     const song = songs.get(t.song_key);
     if (song) song.tags = { genres: JSON.parse(t.genres), subgenre: t.subgenre, moods: JSON.parse(t.moods), energy: t.energy, valence: t.valence, language: t.language };
   }
-  for (const s of momentSplit(db, { range: {}, minPlays: 8, minContextPlays: 5, limit: 1_000_000, weekendDays }).songs) {
-    const song = songs.get(s.songKey);
-    if (song) song.class = s.class;
+  const all: ListenTimes = { listens: 0, hourBucket: {}, dayType: {} };
+  const times = db.all<{ song_key: string; hour: HourBucket; day: DayType; listens: number }>(sql`
+    select t.song_key, ${HOUR_BUCKET} as hour, ${dayTypeSql(weekendDays)} as day, count(*) as listens
+    from ${MUSIC} where ${musicWhere({}, LISTEN)} group by t.song_key, hour, day`);
+  for (const t of times) {
+    const song = songs.get(t.song_key);
+    for (const target of song ? [song, all] : [all]) {
+      target.hourBucket[t.hour] = (target.hourBucket[t.hour] ?? 0) + t.listens;
+      target.dayType[t.day] = (target.dayType[t.day] ?? 0) + t.listens;
+    }
+    all.listens += t.listens;
   }
-  const contexts = db.all<{ song_key: string; dim: "hourBucket" | "dayType"; value: string; plays: number; skips: number }>(sql`
-    select t.song_key, 'hourBucket' as dim, ${HOUR_BUCKET} as value, count(*) as plays, sum(${SKIPPED}) as skips
-    from ${MUSIC} where ${musicWhere({}, SKIP_KNOWN)} group by t.song_key, value
-    union all
-    select t.song_key, 'dayType' as dim, ${dayTypeSql(weekendDays)} as value, count(*) as plays, sum(${SKIPPED}) as skips
-    from ${MUSIC} where ${musicWhere({}, SKIP_KNOWN)} group by t.song_key, value`);
-  for (const c of contexts) {
-    const song = songs.get(c.song_key);
-    if (!song) continue;
-    (song[c.dim] as Record<string, ContextCounts>)[c.value] = { plays: c.plays, skips: c.skips };
-  }
-  const catalog = { version, songs };
+  const catalog = { version, songs, all };
   cached = { db, catalog };
   return catalog;
 }

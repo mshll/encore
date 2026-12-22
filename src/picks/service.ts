@@ -5,15 +5,17 @@ import { picks } from "../db/schema";
 import { runAgent, tool, type AgentEvent } from "../llm/agent";
 import type { ChatMessage, SourcePart } from "../llm/types";
 import { localNow, tagged, type FeatureContext } from "../llm/context";
+import { arguesFromSkips, SKIP_REASON_ERROR } from "../llm/plainText";
 import { artistKey, blockedSets, type Blocked } from "../library/blocks";
 import { withArtwork } from "../library/artwork";
 import { refreshPicksPlaylist } from "../living/refresh";
 import { CandidateVerifier } from "../library/candidates";
+import { loadCatalog } from "../library/catalog";
 import { constraintErrors, describeConstraints, withDefaults, type ConstrainedSong, type ConstraintDefaults, type Constraints } from "../library/constraints";
 import { libraryTools, verifyTool } from "../library/tools";
 import { localTime } from "../plays/localTime";
 import { tasteProfile } from "../taste/profile";
-import { isHit, pickStats } from "./outcomes";
+import { isHit, pickStats, pickVerdict } from "./outcomes";
 import { picksSystem } from "./prompt";
 
 const MAX_SEARCHES_PER_RUN = 40;
@@ -21,7 +23,12 @@ const WEB_SEARCH_MAX_USES = 15;
 const RESURFACE_AFTER_MS = 28 * 86_400_000;
 const HISTORY_WEEKS = 12;
 
-const pickFields = { uri: z.string(), reason: z.string().min(1).max(400), distance: z.enum(["near", "far"]) };
+const pickFields = {
+  uri: z.string(),
+  soundsLike: z.string().describe("The songKey, from find_songs, of the owner's song this one would follow in a playlist."),
+  reason: z.string().min(1).max(400),
+  distance: z.enum(["near", "far"]),
+};
 
 export class PicksExistError extends Error {
   constructor(readonly week: string) {
@@ -76,14 +83,16 @@ export function validatePicks(
   db: Db,
   blocked: Blocked,
   verifier: CandidateVerifier,
-  input: { picks: { uri: string; reason: string; distance: "near" | "far"; sourceUrl?: string }[] },
+  input: { picks: { uri: string; soundsLike: string; reason: string; distance: "near" | "far"; sourceUrl?: string }[] },
   expected: { count: number; far: number },
   week: string,
   now: number,
   /** Null when the run had no web search: picks then carry no source. */
   sources: SearchSources | null,
   constraints: Constraints,
+  weekendDays: readonly number[],
 ): { errors: string[]; rows: PickRow[] } {
+  const { songs } = loadCatalog(db, weekendDays);
   const errors: string[] = [];
   const rows: PickRow[] = [];
   const counted: ConstrainedSong[] = [];
@@ -102,6 +111,8 @@ export function validatePicks(
       return errors.push(`Pick ${n}: ${song.name} was already picked in the week of ${before.week}.`);
     }
     if (blocked.songs.has(song.songKey) || song.artists.some((a) => blocked.artists.has(artistKey(a)))) return errors.push(`Pick ${n}: ${song.name} is blocked.`);
+    if (songs.size > 0 && !songs.has(p.soundsLike)) return errors.push(`Pick ${n}: soundsLike ${JSON.stringify(p.soundsLike)} is not in the owner's history; use the songKey of a song they love from find_songs.`);
+    if (arguesFromSkips(p.reason)) return errors.push(`Pick ${n}: ${SKIP_REASON_ERROR}`);
     const problem = sources ? sourceProblem(sources, p.sourceUrl ?? "", song) : null;
     if (problem) return errors.push(`Pick ${n}: ${song.name} is unsupported: ${problem}. Cite a search result that confirms the reason, or replace the pick.`);
     const artist = artistKey(song.artists[0]!);
@@ -136,9 +147,8 @@ function historyText(db: Db, now: number): string {
   if (rows.length === 0) return "No picks yet. This is the first week.";
   return rows
     .map((p) => {
-      const outcome = p.plays === 0 ? "never played" : `${p.plays} plays, ${p.finished} finished, on ${p.playDays} days${p.inLibrary ? ", saved to library" : ""}`;
       const resurface = p.state === "not_now" && p.createdAt <= now - RESURFACE_AFTER_MS ? " (may come back)" : "";
-      return `- week ${p.week}, ${p.distance}: ${p.name} - ${p.artist}. State ${p.state}${resurface}. ${outcome}. ${isHit(p) ? "HIT" : "not a hit"}. Reason given: ${p.reason}`;
+      return `- week ${p.week}, ${p.distance}: ${p.name} - ${p.artist}${resurface}. ${pickVerdict(p)}. Reason given: ${p.reason}`;
     })
     .join("\n");
 }
@@ -188,8 +198,8 @@ async function generateWeek(ctx: FeatureContext, week: string, onEvent?: (e: Age
     name: "submit_picks",
     strict: true,
     description: webSearch
-      ? `Save this week's ${count} picks. Each needs the uri from verify_new_song, the reason shown to the owner, whether it is near or far, and sourceUrl: the url of a web_search result from this run that confirms the music side of the reason and names the song or its artist. Returns errors to fix, or accepted: true.`
-      : `Save this week's ${count} picks. Each needs the uri from verify_new_song, the reason shown to the owner, and whether it is near or far. Returns errors to fix, or accepted: true.`,
+      ? `Save this week's ${count} picks. Each needs the uri from verify_new_song, the song of theirs it sounds like, the reason shown to the owner, whether it is near or far, and sourceUrl: the url of a web_search result from this run that confirms the music side of the reason and names the song or its artist. Returns errors to fix, or accepted: true.`
+      : `Save this week's ${count} picks. Each needs the uri from verify_new_song, the song of theirs it sounds like, the reason shown to the owner, and whether it is near or far. Returns errors to fix, or accepted: true.`,
     schema: z.strictObject({
       picks: z
         .array(webSearch ? z.strictObject({ ...pickFields, sourceUrl: z.string() }) : z.strictObject(pickFields))
@@ -198,7 +208,7 @@ async function generateWeek(ctx: FeatureContext, week: string, onEvent?: (e: Age
     }),
     terminal: true,
     run: (input) => {
-      const { errors, rows } = validatePicks(db, blocked, verifier, input, { count, far }, week, ctx.now(), webSearch ? searchSources(messages) : null, constraints);
+      const { errors, rows } = validatePicks(db, blocked, verifier, input, { count, far }, week, ctx.now(), webSearch ? searchSources(messages) : null, constraints, weekendDays);
       if (errors.length) return { accepted: false, errors };
       db.transaction((tx) => {
         if (weekHasPicks(tx, week)) throw new PicksExistError(week);

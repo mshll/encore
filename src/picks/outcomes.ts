@@ -56,13 +56,23 @@ export function pickStats(db: Db, now: number) {
   return { settled: settled.length, played, hits, hitRate: settled.length ? Math.round((hits / settled.length) * 1000) / 1000 : null };
 }
 
+/** What became of a pick in the words the model reads. Only the owner's own "never" or "not now" is a no: a pick unheard, or cut short, is undecided. */
+export function pickVerdict(p: { finished: number; plays: number; playDays: number; inLibrary: boolean | null; state: string }): string {
+  if (p.state === "never") return "the owner said never";
+  if (p.state === "saved" || p.inLibrary) return "HIT: they saved it";
+  if (isHit(p)) return "HIT: they came back to it";
+  if (p.state === "not_now") return "the owner said not now";
+  if (p.plays === 0) return "not heard yet, so it says nothing";
+  return `tried on ${p.playDays} ${p.playDays === 1 ? "day" : "days"}, undecided so far`;
+}
+
 export function pickOutcomeSummary(db: Db): string {
   const rows = db.all<{ name: string; artist: string; state: string; plays: number; finished: number; play_days: number; in_library: number | null; distance: string }>(sql`
     select name, artist, state, plays, finished, play_days, in_library, distance from picks order by created_at desc limit 40`);
   if (rows.length === 0) return "Weekly picks: none yet.";
   const describe = (r: (typeof rows)[number]) => {
-    const hit = isHit({ finished: r.finished, playDays: r.play_days, inLibrary: r.in_library === null ? null : r.in_library === 1, state: r.state });
-    return `${r.name} - ${r.artist} [${r.distance}, ${r.state}, plays ${r.plays}, played through ${r.finished}, ${hit ? "HIT" : "no hit"}]`;
+    const verdict = pickVerdict({ finished: r.finished, plays: r.plays, playDays: r.play_days, inLibrary: r.in_library === null ? null : r.in_library === 1, state: r.state });
+    return `${r.name} - ${r.artist} [${r.distance}, ${verdict}]`;
   };
-  return `Weekly picks, newest first (a hit = played through at least once and replayed on another day, saved to the library, or marked saved): ${rows.map(describe).join("; ")}`;
+  return `Weekly picks, newest first: ${rows.map(describe).join("; ")}`;
 }

@@ -10,7 +10,7 @@ import { blockedSets } from "../src/library/blocks";
 import { songKey } from "../src/plays/song";
 import { createSet, getSet, refineSet, updateSetConstraints } from "../src/sets/service";
 import { djSessions, setSessions } from "../src/db/schema";
-import { testApp, uri } from "./helpers";
+import { testApp, uri, WEEKEND } from "./helpers";
 import { featureCtx, scripted, seedLibrary, SONGS, toolCall, toolResults, type FakeSpotifyTrack } from "./llmFakes";
 
 const CATALOG: FakeSpotifyTrack[] = [
@@ -203,8 +203,8 @@ describe("picks with default constraints", () => {
     for (const [id, name, artist] of [["s1", "One", "A"], ["s2", "Two", "B"]] as const)
       v.verified.set(uri(id), { uri: uri(id), songKey: songKey(name, artist), name, artists: [artist], album: "Soundtrack", albumArtUrl: null, releaseDate: null, durationMs: 1, heard: false, plays: 0 });
     const src = "https://src.test/a-b";
-    const input = { picks: ["s1", "s2"].map((id) => ({ uri: uri(id), reason: "r", distance: "near" as const, sourceUrl: src })) };
-    const errors = validatePicks(db, blockedSets(db), v, input, { count: 2, far: 0 }, "w", 0, new Map([[src, "One by A, Two by B"]]), constraints).errors;
+    const input = { picks: ["s1", "s2"].map((id) => ({ uri: uri(id), soundsLike: "", reason: "r", distance: "near" as const, sourceUrl: src })) };
+    const errors = validatePicks(db, blockedSets(db), v, input, { count: 2, far: 0 }, "w", 0, new Map([[src, "One by A, Two by B"]]), constraints, WEEKEND).errors;
     expect(errors).toEqual(["The album Soundtrack has 2 picks (picks 1, 2); the owner allows at most 1 per album. Replace 1 of them."]);
   });
 });

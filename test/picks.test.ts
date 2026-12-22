@@ -5,11 +5,11 @@ import { picks } from "../src/db/schema";
 import { blockedSets, listBlocks } from "../src/library/blocks";
 import { CandidateVerifier } from "../src/library/candidates";
 import { NO_CONSTRAINTS } from "../src/library/constraints";
-import { isHit, pickStats, refreshPickLibraryState, refreshPickOutcomes } from "../src/picks/outcomes";
+import { isHit, pickOutcomeSummary, pickStats, refreshPickLibraryState, refreshPickOutcomes } from "../src/picks/outcomes";
 import { generatePicks, PicksExistError, validatePicks, weekOf } from "../src/picks/service";
 import { setPickState } from "../src/picks/state";
 import { songKey } from "../src/plays/song";
-import { play, seed, track, TZ, uri } from "./helpers";
+import { play, seed, track, TZ, uri, WEEKEND } from "./helpers";
 import { featureCtx, message, scripted, seedLibrary, toolCall, toolResults, toolUse, webSearch, type FakeSpotifyTrack } from "./llmFakes";
 
 const CATALOG: FakeSpotifyTrack[] = [
@@ -20,6 +20,7 @@ const CATALOG: FakeSpotifyTrack[] = [
 ];
 
 const DAY = 86_400_000;
+const WOODS = songKey("Woods", "Mac Miller");
 const ALPHA_SRC = "https://www.whosampled.test/Artist-A/Alpha/";
 const BETA_SRC = "https://example.test/news/1234";
 const OTHER_SRC = "https://example.test/lists/long-drive";
@@ -67,21 +68,21 @@ describe("generate picks", () => {
       ),
       toolCall("submit_picks", {
         picks: [
-          { uri: uri("a1"), reason: "a", distance: "near", sourceUrl: ALPHA_SRC },
-          { uri: uri("c1"), reason: "c", distance: "near", sourceUrl: ALPHA_SRC },
-          { uri: uri("w1"), reason: "w", distance: "far", sourceUrl: ALPHA_SRC },
+          { uri: uri("a1"), soundsLike: WOODS, reason: "a", distance: "near", sourceUrl: ALPHA_SRC },
+          { uri: uri("c1"), soundsLike: WOODS, reason: "c", distance: "near", sourceUrl: ALPHA_SRC },
+          { uri: uri("w1"), soundsLike: WOODS, reason: "w", distance: "far", sourceUrl: ALPHA_SRC },
         ],
       }),
       toolCall("submit_picks", {
         picks: [
-          { uri: uri("a1"), reason: "Shares the producer of Woods.", distance: "near", sourceUrl: "https://made.up/alpha" },
-          { uri: uri("b1"), reason: "Far: a genre you have 0 plays in.", distance: "far", sourceUrl: OTHER_SRC },
+          { uri: uri("a1"), soundsLike: WOODS, reason: "Shares the producer of Woods.", distance: "near", sourceUrl: "https://made.up/alpha" },
+          { uri: uri("b1"), soundsLike: WOODS, reason: "Far: a genre you have 0 plays in.", distance: "far", sourceUrl: OTHER_SRC },
         ],
       }),
       toolCall("submit_picks", {
         picks: [
-          { uri: uri("a1"), reason: "Shares the producer of Woods.", distance: "near", sourceUrl: ALPHA_SRC },
-          { uri: uri("b1"), reason: "Far: a genre you have 0 plays in.", distance: "far", sourceUrl: BETA_SRC },
+          { uri: uri("a1"), soundsLike: WOODS, reason: "Shares the producer of Woods.", distance: "near", sourceUrl: ALPHA_SRC },
+          { uri: uri("b1"), soundsLike: WOODS, reason: "Far: a genre you have 0 plays in.", distance: "far", sourceUrl: BETA_SRC },
         ],
       }),
     );
@@ -119,8 +120,8 @@ describe("generate picks", () => {
       message([toolUse("verify_new_song", { title: "Alpha", artist: "Artist A" }), toolUse("verify_new_song", { title: "Beta", artist: "Artist B" })]),
       toolCall("submit_picks", {
         picks: [
-          { uri: uri("a1"), reason: "Shares the producer of Woods.", distance: "near" },
-          { uri: uri("b1"), reason: "Far: a genre you have 0 plays in.", distance: "far" },
+          { uri: uri("a1"), soundsLike: WOODS, reason: "Shares the producer of Woods.", distance: "near" },
+          { uri: uri("b1"), soundsLike: WOODS, reason: "Far: a genre you have 0 plays in.", distance: "far" },
         ],
       }),
     );
@@ -160,7 +161,7 @@ describe("validatePicks", () => {
       v.verified.set(uri(s.id), { uri: uri(s.id), songKey: songKey(s.name, s.artist), name: s.name, artists: [s.artist], album: "x", albumArtUrl: null, releaseDate: null, durationMs: 1, heard: false, plays: 0 });
     return v;
   }
-  const one = (id: string) => ({ picks: [{ uri: uri(id), reason: "r", distance: "near" as const, sourceUrl: "https://src.test/any-artist" }] });
+  const one = (id: string) => ({ picks: [{ uri: uri(id), soundsLike: "", reason: "r", distance: "near" as const, sourceUrl: "https://src.test/any-artist" }] });
   const sources = new Map([["https://src.test/any-artist", "Old X Later Y Recent Z Other Q"]]);
   const expected = { count: 1, far: 0 };
 
@@ -174,7 +175,7 @@ describe("validatePicks", () => {
       { name: "Later", artist: "Y", id: "l" },
       { name: "Recent", artist: "Z", id: "r" },
     ]);
-    const check = (id: string) => validatePicks(db, blockedSets(db), v, one(id), expected, "2026-02-23", now, sources, NO_CONSTRAINTS).errors;
+    const check = (id: string) => validatePicks(db, blockedSets(db), v, one(id), expected, "2026-02-23", now, sources, NO_CONSTRAINTS, WEEKEND).errors;
     expect(check("o")[0]).toContain("already picked");
     expect(check("l")).toEqual([]);
     expect(check("r")[0]).toContain("already picked");
@@ -185,10 +186,36 @@ describe("validatePicks", () => {
     const never = insertPick(db, { name: "Bad", artist: "Q" });
     setPickState(db, never.id, "never", now);
     const v = verifier(db, [{ name: "Other", artist: "Q", id: "q2" }]);
-    expect(validatePicks(db, blockedSets(db), v, one("q2"), expected, "w", now, sources, NO_CONSTRAINTS).errors).toEqual([]);
+    expect(validatePicks(db, blockedSets(db), v, one("q2"), expected, "w", now, sources, NO_CONSTRAINTS, WEEKEND).errors).toEqual([]);
     const second = insertPick(db, { name: "Worse", artist: "Q" });
     setPickState(db, second.id, "never", now);
-    expect(validatePicks(db, blockedSets(db), v, one("q2"), expected, "w", now, sources, NO_CONSTRAINTS).errors).toEqual(["Pick 1: Other is blocked."]);
+    expect(validatePicks(db, blockedSets(db), v, one("q2"), expected, "w", now, sources, NO_CONSTRAINTS, WEEKEND).errors).toEqual(["Pick 1: Other is blocked."]);
+  });
+});
+
+describe("what a pick has to go with", () => {
+  const now = Date.parse("2026-03-01T10:00:00Z");
+  const check = (pick: { soundsLike: string; reason: string }) => {
+    const { db, ctx } = featureCtx(null);
+    seedLibrary(db);
+    const verifier = new CandidateVerifier(db, ctx.spotify, blockedSets(db), 0);
+    verifier.verified.set(uri("a1"), { uri: uri("a1"), songKey: songKey("Alpha", "Artist A"), name: "Alpha", artists: ["Artist A"], album: "One", albumArtUrl: null, releaseDate: null, durationMs: 1, heard: false, plays: 0 });
+    const input = { picks: [{ uri: uri("a1"), distance: "near" as const, ...pick }] };
+    return validatePicks(db, blockedSets(db), verifier, input, { count: 1, far: 0 }, "w", now, null, NO_CONSTRAINTS, WEEKEND).errors;
+  };
+
+  test("a song from the owner's history is required", () => {
+    expect(check({ soundsLike: WOODS, reason: "The same slow keys as Woods." })).toEqual([]);
+    expect(check({ soundsLike: "made up|nobody", reason: "The same slow keys." })).toEqual([
+      'Pick 1: soundsLike "made up|nobody" is not in the owner\'s history; use the songKey of a song they love from find_songs.',
+    ]);
+  });
+
+  test("a reason built on skips is sent back; an artist called Skip is not", () => {
+    expect(check({ soundsLike: WOODS, reason: "Like Woods, which you skip only 8% of the time." })).toEqual([
+      "Pick 1: the reason argues from skips, which say nothing about a song. Say what the owner loves that this goes with.",
+    ]);
+    expect(check({ soundsLike: WOODS, reason: "Warm like Woods, with Skip Marley on the hook." })).toEqual([]);
   });
 });
 
@@ -225,6 +252,24 @@ describe("pick outcomes", () => {
     expect(isHit({ finished: 1, playDays: 1, inLibrary: false, state: "saved" })).toBe(true);
     expect(isHit({ finished: 1, playDays: 1, inLibrary: false, state: "new" })).toBe(false);
     expect(isHit({ finished: 0, playDays: 3, inLibrary: true, state: "saved" })).toBe(false);
+  });
+
+  test("the model reads an unheard pick as no verdict, and a heard one by whether they came back", () => {
+    const { db } = featureCtx(null);
+    insertPick(db, { name: "Unheard", artist: "U" });
+    const tried = insertPick(db, { name: "Tried", artist: "T" });
+    const kept = insertPick(db, { name: "Kept", artist: "K", state: "saved" });
+    db.update(picks).set({ plays: 1, finished: 0, playDays: 1 }).where(eq(picks.id, tried.id)).run();
+    db.update(picks).set({ plays: 1, finished: 0, playDays: 1 }).where(eq(picks.id, kept.id)).run();
+    const returned = insertPick(db, { name: "Returned", artist: "R" });
+    db.update(picks).set({ plays: 2, finished: 1, playDays: 2 }).where(eq(picks.id, returned.id)).run();
+
+    const summary = pickOutcomeSummary(db);
+
+    expect(summary).toContain("Unheard - U [near, not heard yet, so it says nothing]");
+    expect(summary).toContain("Tried - T [near, tried on 1 day, undecided so far]");
+    expect(summary).toContain("Returned - R [near, HIT: they came back to it]");
+    expect(summary).toContain("Kept - K [near, HIT: they saved it]");
   });
 
   test("plays after the pick are counted and only settled picks enter the hit rate", () => {

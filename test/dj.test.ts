@@ -154,15 +154,15 @@ describe("dj session", () => {
 });
 
 describe("default re-planner", () => {
-  test("keeps a song skipped everywhere but ranks it by context fit, and moves toward the tags of played-through songs", async () => {
+  test("moves toward the tags of played-through songs, and past skips of a song do not push it down", async () => {
     const db = testDb();
     const tracks = ["f", "s", "x", "y", "d"].map((id) => track(id, `Song ${id}`, `Artist ${id}`, "Album"));
-    const dislikePlays = Array.from({ length: 10 }, (_, i) => play(`2026-01-0${(i % 9) + 1}T10:00:00Z`, uri("d"), 5000, { skipped: true, reasonEnd: "fwdbtn" }));
-    seed(db, tracks, dislikePlays);
+    const skippedPlays = Array.from({ length: 10 }, (_, i) => play(`2026-01-0${(i % 9) + 1}T10:00:00Z`, uri("d"), 5000, { skipped: true, reasonEnd: "fwdbtn" }));
+    seed(db, tracks, skippedPlays);
     const tag = (id: string, genres: TagInput["genres"], energy: number): TagInput => ({ uri: uri(id), genres, moods: ["calm"], energy, valence: 3, language: "en", model: "t", confidence: "high" });
     upsertTags(db, [tag("f", ["jazz"], 2), tag("s", ["metal"], 5), tag("x", ["metal"], 5), tag("y", ["jazz"], 2), tag("d", ["jazz"], 2)]);
     const replan = createDefaultReplanner(db, () => ({ timezone: "Asia/Kuwait", weekendDays: WEEKEND }));
     const next = await replan({ finished: [uri("f")], skipped: [uri("s")], current: uri("f"), upcoming: [uri("x"), uri("d"), uri("y")], exclude: [uri("f"), uri("s")], now: Date.parse("2026-11-14T10:00:00Z") });
-    expect(next).toEqual([uri("y"), uri("d"), uri("x")]);
+    expect(next).toEqual([uri("d"), uri("y"), uri("x")]);
   });
 });

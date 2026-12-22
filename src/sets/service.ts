@@ -7,7 +7,7 @@ import { runAgent, tool, type AgentEvent } from "../llm/agent";
 import { replyText, type ChatMessage } from "../llm/types";
 import { localNow, tagged, type FeatureContext } from "../llm/context";
 import { pageContextNote, type PageContext } from "../llm/pageContext";
-import { leaksInternals } from "../llm/plainText";
+import { arguesFromSkips, leaksInternals, SKIP_REASON_ERROR } from "../llm/plainText";
 import { createThread, deleteThread, getThread, ownerMessage, saveThreadMessages, transcript } from "../llm/threads";
 import { artistKey, blockedSets, isBlocked, type Blocked } from "../library/blocks";
 import { CandidateVerifier } from "../library/candidates";
@@ -88,6 +88,7 @@ export function validateSubmission(
   input.items.forEach((item, i) => {
     const n = i + 1;
     if (leaksInternals(item.reason)) return errors.push(`Track ${n}: write the reason in plain words, without tool names, field names or ids such as wrong_moment.`);
+    if (arguesFromSkips(item.reason)) return errors.push(`Track ${n}: ${SKIP_REASON_ERROR}`);
     if (item.source === "library") {
       const song = item.songKey ? catalog.songs.get(item.songKey) : undefined;
       if (!song) return errors.push(`Track ${n}: songKey ${JSON.stringify(item.songKey)} is not in the owner's history; use a songKey returned by find_songs.`);
@@ -300,13 +301,15 @@ async function converse(ctx: FeatureContext, setId: number, threadId: number, sy
   return result;
 }
 
+const setsSystem = ({ db, settings, now }: FeatureContext) => [SETS_SYSTEM, tagged("taste_profile", tasteProfile(db, settings.get(), now()))];
+
 export async function createSet(ctx: FeatureContext, request: string, onEvent?: (e: AgentEvent) => void, context?: PageContext, given?: ConstraintsPatch, note = "") {
   const { db, llm } = ctx;
   llm.assertAvailable();
   const { timezone, weekendDays, llm: llmSettings } = ctx.settings.get();
   const constraints = withDefaults(llmSettings.constraints, given);
   const now = ctx.now();
-  const system = [SETS_SYSTEM, tagged("taste_profile", tasteProfile(db, { timezone, weekendDays }, now))];
+  const system = setsSystem(ctx);
   const messages: ChatMessage[] = [
     { role: "user", content: `${ownerMessage(request)}\nOwner's local time: ${localNow({ timezone, weekendDays }, now)}.${constraintsNote(constraints)}${pageContextNote(context)}${note}` },
   ];
@@ -351,7 +354,8 @@ export async function refineSet(ctx: FeatureContext, setId: number, message: str
   const pins = pinned.length ? `\nPinned by the owner, keep in the set: ${pinned.map((i) => `${i.name} - ${i.artist} (songKey ${i.songKey})`).join("; ")}.` : "";
   messages.push({ role: "user", content: `${ownerMessage(message)}\nOwner's local time: ${localNow(ctx.settings.get(), ctx.now())}.${pins}${constraintsNote(setConstraints(row))}${pageContextNote(context)}${note}` });
   const before = row.version;
-  const result = await converse(ctx, setId, row.threadId, thread.system, messages, { source: "claude", message }, onEvent);
+  const system = thread.system[0] === SETS_SYSTEM ? thread.system : setsSystem(ctx);
+  const result = await converse(ctx, setId, row.threadId, system, messages, { source: "claude", message }, onEvent);
   return { set: getSet(db, setId)!, changed: getSetRow(db, setId)!.version !== before, reply: result.terminal ? null : textReply(result.final.content) };
 }
 
