@@ -246,12 +246,15 @@ describe("pick state machine", () => {
 });
 
 describe("pick outcomes", () => {
-  test("a hit is finished at least once and replayed on another day, saved to the library, or marked saved", () => {
+  test("a hit is saved, or finished at least once and played on another day, and never one the owner said never to", () => {
     expect(isHit({ finished: 1, playDays: 2, inLibrary: null, state: "new" })).toBe(true);
     expect(isHit({ finished: 1, playDays: 1, inLibrary: true, state: "new" })).toBe(true);
     expect(isHit({ finished: 1, playDays: 1, inLibrary: false, state: "saved" })).toBe(true);
     expect(isHit({ finished: 1, playDays: 1, inLibrary: false, state: "new" })).toBe(false);
-    expect(isHit({ finished: 0, playDays: 3, inLibrary: true, state: "saved" })).toBe(false);
+    expect(isHit({ finished: 0, playDays: 1, inLibrary: true, state: "new" })).toBe(true);
+    expect(isHit({ finished: 0, playDays: 0, inLibrary: null, state: "saved" })).toBe(true);
+    expect(isHit({ finished: 0, playDays: 3, inLibrary: false, state: "new" })).toBe(false);
+    expect(isHit({ finished: 2, playDays: 2, inLibrary: true, state: "never" })).toBe(false);
   });
 
   test("the model reads an unheard pick as no verdict, and a heard one by whether they came back", () => {

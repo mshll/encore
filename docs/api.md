@@ -1729,7 +1729,7 @@ Pick shape:
 - `source`: the web search result from the run that supports the reason. With a provider that has web search (`ai.webSearch` in `GET /api/status`), a pick is stored only when its source was returned by that run's search and names the song or its artist. `null` on picks made without web search (an OpenAI-compatible provider) and on picks made before this field existed.
 - Constraints: one pick per artist. The `defaultMaxPerAlbum` setting caps picks per album (by album name) and is checked like a set's constraints; `defaultMaxPerArtist` and `defaultNewSongs` do not apply (every pick is new).
 - `state`: `new`, `saved`, `not_now`, `never`. `never` blocks the song from all future suggestions (sets and picks); a second `never` for the same artist blocks the artist. Moving a pick out of `never` lifts those blocks. `not_now` songs may be picked again after 28 days.
-- `outcome.hit`: played through at least once and (played on 2+ days, or in the Spotify library, or state `saved`). Plays are refreshed hourly, library state daily.
+- `outcome.hit`: in the Spotify library, or state `saved`, or played through at least once and played on 2+ days; never for state `never`. Plays are refreshed hourly, library state daily.
 
 #### `GET /api/picks`
 

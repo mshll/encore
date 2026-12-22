@@ -250,7 +250,7 @@ function HowPicksDid({ stats }: { stats: PicksWeek["stats"] }) {
     <Section title="How picks did">
       <p className="max-w-[60ch] text-body text-pretty">
         Of {plural(stats.settled, "pick", "picks")} older than a week, you played {fmtInt(stats.played)} and kept{" "}
-        <span className="font-medium tabular">{fmtInt(stats.hits)}</span> ({fmtPct(stats.hitRate)}): played through, then played again on another day or saved.
+        <span className="font-medium tabular">{fmtInt(stats.hits)}</span> ({fmtPct(stats.hitRate)}): saved, or played through and played again on another day.
       </p>
     </Section>
   );
