@@ -42,8 +42,10 @@ export async function refreshPickLibraryState(db: Db, spotify: SpotifyClient, no
   return { checked: recent.length };
 }
 
+const isSaved = (p: { inLibrary: boolean | null; state: string }) => p.inLibrary === true || p.state === "saved";
+
 export const isHit = (p: { finished: number; playDays: number; inLibrary: boolean | null; state: string }) =>
-  p.finished > 0 && (p.playDays >= 2 || p.inLibrary === true || p.state === "saved");
+  p.state !== "never" && (isSaved(p) || (p.finished > 0 && p.playDays >= 2));
 
 export function pickStats(db: Db, now: number) {
   const settled = db
@@ -59,7 +61,7 @@ export function pickStats(db: Db, now: number) {
 /** What became of a pick in the words the model reads. Only the owner's own "never" or "not now" is a no: a pick unheard, or cut short, is undecided. */
 export function pickVerdict(p: { finished: number; plays: number; playDays: number; inLibrary: boolean | null; state: string }): string {
   if (p.state === "never") return "the owner said never";
-  if (p.state === "saved" || p.inLibrary) return "HIT: they saved it";
+  if (isSaved(p)) return "HIT: they saved it";
   if (isHit(p)) return "HIT: they came back to it";
   if (p.state === "not_now") return "the owner said not now";
   if (p.plays === 0) return "not heard yet, so it says nothing";
